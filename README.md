@@ -4,8 +4,6 @@
 
 **Zero-Gap, Zero-Hallucination Real-Time Cricket Match Centre**
 
-*Built for Round 2 Full Stack Developer Challenge · Always-Live Match Engine · Grounded AI · Broadcast Control Room PWA*
-
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=070b14)
 ![Node.js](https://img.shields.io/badge/Node.js-22+-339933?logo=node.js&logoColor=white)
