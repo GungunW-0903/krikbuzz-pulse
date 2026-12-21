@@ -12,7 +12,7 @@ async function main() {
   const adminHash = await hashPassword(env.ADMIN_PASSWORD);
   await prisma.user.upsert({
     where: { email: env.ADMIN_EMAIL.toLowerCase() },
-    update: { role: 'admin', name: env.ADMIN_NAME },
+    update: { role: 'admin', name: env.ADMIN_NAME, passwordHash: adminHash },
     create: {
       email: env.ADMIN_EMAIL.toLowerCase(),
       name: env.ADMIN_NAME,
@@ -24,7 +24,7 @@ async function main() {
   const fanHash = await hashPassword(env.DEMO_FAN_PASSWORD);
   await prisma.user.upsert({
     where: { email: env.DEMO_FAN_EMAIL.toLowerCase() },
-    update: { name: env.DEMO_FAN_NAME },
+    update: { name: env.DEMO_FAN_NAME, passwordHash: fanHash },
     create: {
       email: env.DEMO_FAN_EMAIL.toLowerCase(),
       name: env.DEMO_FAN_NAME,

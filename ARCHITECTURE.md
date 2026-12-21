@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  subgraph Client["Mobile-First PWA (React + Vite + Vercel)"]
+  subgraph Client["Mobile-First PWA (React + Vite + Cloudflare Pages / Netlify)"]
     UI["Broadcast Control Room UI"]
     IDB["IndexedDB Ball Cache + SW"]
     Voice["Web Speech API + Web Push"]
@@ -49,7 +49,8 @@ flowchart LR
 
 - **`User`**: `id`, `email` (unique), `name`, `passwordHash` (bcrypt), `role` (`fan` | `admin`). Signup always enforces `fan`.
 - **`Match`**: `id` (includes `"demo"`), `status` (`live` | `innings_break` | `completed`), `cycle`, `cycleStartSeq`, `currentInnings`, `lastSeq` (strictly monotonic across cycles), `target`, `resultText`.
-- **`Ball`**: `UNIQUE(matchId, seq)`, indexed on `(matchId, seq)` and `(matchId, cycle, innings, over)`. Stores exact cumulative snapshot (`inningsRuns`, `inningsWickets`, `oversDisplay`, `runRate`), delivery flags (`isLegal`, `extraType`, `isWicket`), and async `commentary` + `commentarySrc`.
+- **`Ball`**: `UNIQUE(matchId, seq)`, indexed on `(matchId, cycle, innings, over)`. Stores exact cumulative snapshot (`inningsRuns`, `inningsWickets`, `oversDisplay`, `runRate`), delivery flags (`isLegal`, `extraType`, `isWicket`), `commitMs`, and async `commentary` + `commentarySrc`.
+- **`CommentaryJob`**: Durable transactional outbox table (`UNIQUE(matchId, seq)`, FK to `Match` with `onDelete: Cascade`) written inside the same Postgres transaction as the `Ball` row so async commentary generation survives process crashes and never blocks live WS fan-out.
 - **`Prediction`**: `UNIQUE(matchId, cycle, userId, innings, over)` guarantees one prediction per fan per over at the database layer. Settled automatically when over finishes (`10` exact / `3` adjacent / `0` far).
 - **`ChatMessage`**: Persisted only after passing both sliding-window rate limit (`5 / 10s`) and hybrid AI moderation (`HTTP 422` on abuse).
 - **`InningsSummary`**: `UNIQUE(matchId, cycle, innings)` storing headline + exactly 3 highlights (`G2`).
@@ -73,10 +74,10 @@ A naive implementation queries Postgres for `seq > S`, sends those rows, and *th
 
 ## Walkthrough Deep Dive #2: How We Stop the AI from Inventing Stats
 
-1. **Non-blocking commentary (`M6a`)**: The simulator persists and broadcasts the raw `ball` frame immediately (< 20 ms). An async worker passes *only* that delivery's fact JSON to Gemini and pushes a `{ type: "commentary", seq, commentary, source }` patch later. If Gemini times out or rate-limits, a deterministic ball-only fallback runs and a circuit breaker opens for 30s.
+1. **Non-blocking commentary via transactional outbox (`M6a`)**: The simulator atomically persists the `Ball` row + a `CommentaryJob` outbox row inside one Prisma transaction and broadcasts the raw `ball` frame immediately (< 20 ms). An async outbox worker passes *only* that delivery's fact JSON to Gemini and pushes a `{ type: "commentary", seq, commentary, source }` patch later. If Gemini times out or rate-limits, a deterministic ball-only fallback runs and a circuit breaker opens for 30s.
 2. **Tool-calling SQL RAG (`M6b`)**: For `"Ask the match"`, the LLM **never computes math over raw ball logs**. Intent selection runs read-only aggregation tools (`get_top_scorers`, `get_top_bowlers`, `get_over_breakdown`, `get_wickets`, `get_player_stats`, `get_partnerships`, `get_match_summary`) directly against Postgres-derived state.
 3. **Out-of-scope refusal**: Historical, external, or unrecorded queries (weather, speed gun, IPL trivia, future overs) are deterministically refused before calling the LLM.
-4. **Post-generation Numeric Citation Verifier (`numericVerifier.ts`)**: Every numeric token in the LLM's draft answer is extracted and checked against the authoritative tool output JSON. If even **one** number is absent (hallucinated), the draft is discarded, `telemetry.ai.askVerifierCatches` increments, and the deterministic exact answer is returned with citations.
+4. **Post-generation Entity-Bound Numeric Citation Verifier v2 (`numericVerifier.ts`)**: Layer A verifies every numeric token in the LLM's draft exists in the authoritative tool output JSON (catching invented stats). Layer B splits the draft into entity-scoped clauses and ensures numbers cited next to a player name actually belong to that player (catching swapped player stats!). On failure, the draft is discarded, `telemetry.ai.askVerifierCatches` (and `entitySwapCatches`) increments, and the deterministic exact DB template is returned with clickable ball `seq` citations.
 
 ---
 

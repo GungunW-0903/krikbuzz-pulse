@@ -20,7 +20,28 @@ export function errorHandler(
     return;
   }
 
-  const statusCode = (err as { statusCode?: number })?.statusCode ?? 500;
+  // Handle Express JSON parser SyntaxError (sets `status: 400`, not `statusCode`)
+  if (err instanceof SyntaxError && (err as { status?: number }).status === 400) {
+    res.status(400).json({ error: 'Invalid JSON payload' });
+    return;
+  }
+
+  // Handle known Prisma constraint / lookup errors cleanly
+  const prismaCode = (err as { code?: string })?.code;
+  if (prismaCode === 'P2002') {
+    res.status(409).json({ error: 'Resource already exists (unique constraint conflict).' });
+    return;
+  }
+  if (prismaCode === 'P2025') {
+    res.status(404).json({ error: 'Requested resource not found.' });
+    return;
+  }
+
+  const rawStatus =
+    (err as { statusCode?: number; status?: number })?.statusCode ??
+    (err as { status?: number })?.status ??
+    500;
+  const statusCode = Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
   const message = err instanceof Error ? err.message : 'Internal server error';
 
   if (statusCode >= 500) {

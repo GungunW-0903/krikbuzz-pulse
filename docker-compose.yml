@@ -45,7 +45,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: ["sh", "-c", "npx prisma db push && npx tsx prisma/seed.ts && node dist/server.js"]
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 15s
+    command: ["sh", "-c", "npx prisma db push --skip-generate && node dist/server.js"]
 
   api-2:
     build: ./backend
@@ -63,9 +69,10 @@ services:
       - "4001:4001"
     depends_on:
       api-1:
-        condition: service_started
+        condition: service_healthy
       redis:
         condition: service_healthy
+    command: ["node", "dist/server.js"]
 
 volumes:
   pgdata:

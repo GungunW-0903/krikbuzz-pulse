@@ -15,5 +15,5 @@
 | **4** | **Write Contention on `Match.lastSeq` & Settlement** | Row lock contention if ingest rate rises and heavy synchronous prediction updates at over-end. | Single-writer match shard actor per `matchId`; settle predictions via async queued batch workers (`FOR UPDATE SKIP LOCKED`). |
 
 ## Honest Current Trade-Offs
-- **Numeric Verifier entity binding:** Today `numericVerifier.ts` verifies every number *exists* in the authoritative tool JSON, preventing fabricated numbers. It does not yet detect two existing numbers swapped across two players; next step is structured slot JSON formatted server-side.
+- **Entity-Bound Verifier v2 scope:** `numericVerifier.ts` now validates both numeric existence (blocking invented numbers) *and* clause-level entity binding (blocking swapped stats between two players). Ambiguous multi-player sentences without clause separators still fall back to Layer A existence checking; future hardening can move to structured slot templates exclusively.
 - **Demo match looping:** `demo` runs 5-over innings (`MAX_OVERS_PER_INNINGS=5`) so judges can witness innings breaks, prediction settlements, `G2` 3-highlight summaries, and cycle resets quickly — while keeping `seq` strictly monotonic forever.

@@ -1,4 +1,6 @@
 
+<div align="center">
+
 # ⚡ Krikbuzz Pulse
 
 ### Zero-Gap · Zero-Hallucination · Real-Time Cricket Match Centre

@@ -32,9 +32,22 @@ export function signToken(user: PublicUser): string {
 
 export function verifyToken(token: string): AuthTokenPayload | null {
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as AuthTokenPayload;
-    if (!decoded || typeof decoded.sub !== 'string' || !decoded.role) return null;
-    return decoded;
+    const decoded = jwt.verify(token, env.JWT_SECRET) as Partial<AuthTokenPayload>;
+    if (
+      !decoded ||
+      typeof decoded.sub !== 'string' ||
+      typeof decoded.email !== 'string' ||
+      typeof decoded.name !== 'string' ||
+      (decoded.role !== 'fan' && decoded.role !== 'admin')
+    ) {
+      return null;
+    }
+    return {
+      sub: decoded.sub,
+      email: decoded.email,
+      name: decoded.name,
+      role: decoded.role,
+    };
   } catch {
     return null;
   }
