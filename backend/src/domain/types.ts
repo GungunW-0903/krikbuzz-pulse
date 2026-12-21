@@ -43,6 +43,8 @@ export interface BallEvent {
   label: string;
   commentary: string | null;
   commentarySrc: 'gemini' | 'fallback' | 'pending';
+  commitMs?: number | null;
+  emittedAt?: string;
   createdAt: string;
 }
 
@@ -131,6 +133,15 @@ export interface InningsSummaryDTO {
   createdAt: string;
 }
 
+export interface TurningPoint {
+  seq: number;
+  innings: number;
+  oversDisplay: string;
+  label: string;
+  deltaWinProb: number; // signed swing for teamA
+  headline: string;
+}
+
 export interface MatchScoreboard {
   id: string;
   title: string;
@@ -169,6 +180,7 @@ export interface MatchScoreboard {
   momentum: MomentumPoint[];
   summaries: InningsSummaryDTO[];
   winProbTeamA: number;
+  turningPoint: TurningPoint | null;
 }
 
 export interface LeaderboardEntry {

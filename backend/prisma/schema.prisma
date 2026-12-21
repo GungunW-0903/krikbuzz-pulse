@@ -95,11 +95,27 @@ model Ball {
   label          String // e.g. "4", "6", "W", "1", "0", "WD", "NB+4"
   commentary     String?
   commentarySrc  String   @default("pending") // "gemini" | "fallback" | "pending"
+  commitMs       Int? // Measured atomic Postgres transaction time in ms
   createdAt      DateTime @default(now())
 
   @@unique([matchId, seq])
   @@index([matchId, cycle, innings, over])
   @@index([matchId, seq])
+}
+
+model CommentaryJob {
+  id        String    @id @default(cuid())
+  matchId   String
+  seq       Int
+  status    String    @default("pending") // "pending" | "processing" | "done" | "fallback"
+  attempts  Int       @default(0)
+  nextRunAt DateTime  @default(now())
+  lastError String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([matchId, seq])
+  @@index([status, nextRunAt])
 }
 
 model Prediction {
