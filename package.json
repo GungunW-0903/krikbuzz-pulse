@@ -1,0 +1,17 @@
+{
+  "name": "krikbuzz-live-stadium-radio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Krikbuzz Live — Stadium Radio (Floodlit Chalk & Turf) monorepo",
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:shared": "npm --workspace @krikbuzz/shared run build",
+    "build:api": "npm --workspace @krikbuzz/api run build",
+    "test:shared": "npm --workspace @krikbuzz/shared test",
+    "test:contract": "npm --workspace @krikbuzz/api run test:contract"
+  }
+}
