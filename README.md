@@ -21,7 +21,6 @@
 
 ---
 
-## Why This Submission Is Different
 
 Most submissions for a live cricket match centre wrap a `setInterval` score loop with Socket.IO and dump raw match JSON into an LLM prompt. **Krikbuzz Pulse** treats this like a real production broadcast system — engineered around the exact failure modes judges probe in automated tests and technical walkthroughs:
 
