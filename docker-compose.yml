@@ -1,0 +1,71 @@
+# G1 Demo: Scales WebSocket Hub across 2 independent Node.js instances via Redis Pub/Sub
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: krikbuzz
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api-1:
+    build: ./backend
+    environment:
+      PORT: 4000
+      INSTANCE_ID: api-1
+      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/krikbuzz?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-compose-jwt-secret-change-in-production-32chars
+      CORS_ORIGIN: http://localhost:5173
+      ENABLE_SIMULATOR: "true"
+      SIMULATOR_INTERVAL_MS: "2500"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["sh", "-c", "npx prisma db push && npx tsx prisma/seed.ts && node dist/server.js"]
+
+  api-2:
+    build: ./backend
+    environment:
+      PORT: 4001
+      INSTANCE_ID: api-2
+      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/krikbuzz?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: local-compose-jwt-secret-change-in-production-32chars
+      CORS_ORIGIN: http://localhost:5173
+      # Only api-1 produces balls; api-2 receives and fans out via Redis pub/sub!
+      ENABLE_SIMULATOR: "false"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "4001:4001"
+    depends_on:
+      api-1:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
