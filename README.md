@@ -132,22 +132,31 @@ User Question
 
 ---
 
-## Complete Requirement Scorecard
+## Feature Delivery Matrix
 
-| ID | Requirement | Status | Engineering Implementation |
+### Core Platform (Mandatory)
+
+| Capability | Milestone | Status | Engineering Implementation |
 |---|---|---|---|
-| **M1** | Auth & Roles (`fan` / `admin`) | Implemented | bcryptjs + JWT Bearer; signup strictly forces `fan`; `/simulate` enforces `admin` (`401`/`403`) |
-| **M2** | Sequenced Feed & Scorecard | Implemented | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s) |
-| **M3** | Sub-1s WS + Replay | Implemented | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, heartbeat & backoff |
-| **M4** | Predictions & Leaderboard | Implemented | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, live WS settlement |
-| **M5** | Fan Chat (5/10s + AI Mod) | Implemented | Sliding-window `ZSET` rate limiter (`429`), fast filter + Gemini moderation (**`HTTP 422`**) |
-| **M6** | Grounded AI Suite | Implemented | Async non-blocking ball commentary + SQL-tool RAG + Numeric Citation Verifier + strict refusal |
-| **M7** | Product Quality & A11y | Implemented | Mobile-first dark glass UI, skeletons, empty/error states, `aria-live`, shortcuts (`/`, `C`, `E`, `Esc`) |
-| **G1** | Redis Pub/Sub (2 instances) | Implemented | `docker-compose.yml` scales `api-1` (leader) & `api-2` (follower) via Redis pub/sub |
-| **G2** | AI Innings Summary | Implemented | Auto-generated headline + exactly **3 highlights** on innings break |
-| **+10** | Bonus: Offline PWA Scorecard | Implemented | `vite-plugin-pwa` Service Worker + IndexedDB cache with auto-sync via `since=<lastSeq>` |
-| **+10** | Bonus: Web Push Wickets | Implemented | VAPID push subscription API + `sw-push.js` background wicket alerts |
-| **+10** | Bonus: Voice "Ask the Match" | Implemented | Web Speech API mic input (`en-IN`) + optional spoken reply toggle |
+| **Auth & Roles (`M1`)** | Day 1 | ✅ Live on `main` | bcryptjs + JWT Bearer; signup strictly forces `fan`; `/simulate` enforces `admin` (`401`/`403`) |
+| **Live Feed & Scorecard (`M2`)** | Day 2 | 🛠️ Ready locally | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s) |
+| **Realtime WS & Replay (`M3`)** | Day 2 | 🛠️ Ready locally | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, heartbeat & backoff |
+| **Predictions & Leaderboard (`M4`)** | Day 3 | 🛠️ Ready locally | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, WS settlement |
+| **Moderated Fan Chat (`M5`)** | Day 3 | 🛠️ Ready locally | Sliding-window `ZSET` rate limit (`5/10s → 429`), fast filter + Gemini moderation (`HTTP 422`) |
+| **Grounded AI Suite (`M6`)** | Day 4 | 🛠️ Ready locally | Durable `CommentaryJob` outbox + SQL-tool RAG + **Entity-Bound Verifier v2** + refusal guard |
+| **Responsive UI & A11y (`M7`)** | Day 5 | 🛠️ Ready locally | Mobile-first dark glass UI, skeletons, empty/error states, `aria-live`, shortcuts (`/`, `C`, `E`, `Esc`) |
+
+### Scale & Advanced Extensions
+
+| Capability | Milestone | Status | Engineering Implementation |
+|---|---|---|---|
+| **Horizontal WS Scaling (`G1`)** | Day 2 | 🛠️ Ready locally | `docker-compose.yml` scales `api-1` (leader) & `api-2` (follower) via Redis Pub/Sub |
+| **AI Innings Summary (`G2`)** | Day 4 | 🛠️ Ready locally | Auto-generated headline + exactly **3 highlights** on innings break |
+| **Offline PWA Scorecard** | Day 5 | 🛠️ Ready locally | `vite-plugin-pwa` Service Worker + IndexedDB cache with auto-sync via `since=<lastSeq>` |
+| **Web Push Wicket Alerts** | Day 3 / 5 | 🛠️ Ready locally | VAPID push subscription API + `sw-push.js` background wicket notifications |
+| **Voice "Ask the Match"** | Day 5 | 🛠️ Ready locally | Web Speech API mic input (`en-IN`) + optional spoken reply toggle |
+| **8s Chaos Replay Lab** | Day 5 | 🛠️ Ready locally | Interactive network-drop simulator proving `gaps=0, dups=0, catchupMs` live in the UI |
+| **Match Turning Point** | Day 2 | 🛠️ Ready locally | Deterministic largest win-probability swing (`Δ Win Prob`) highlighted on the scoreboard |
 
 ---
 
@@ -159,7 +168,7 @@ User Question
 - **Day 2 (22 Dec):** Cricket state machine (`M2`), looping simulator, Two-Phase Catch-Up Buffer & Redis WS Hub (`M3`, `G1`)
 - **Day 3 (23 Dec):** Transactional predictions (`M4`), sliding-window rate limiter & hybrid AI moderation `422` (`M5`)
 - **Day 4 (24–25 Dec):** Non-blocking commentary, SQL-tool RAG, Numeric Citation Verifier (`M6`, `G2`), contract & 50-client WS load tests + Render backend deploy
-- **Day 5 (26–27 Dec):** Broadcast Control Room PWA frontend (`M7` + all 3 bonuses), Vercel deploy, live incognito verification & green CI ✅
+- **Day 5 (26–27 Dec):** Broadcast Control Room PWA frontend (`M7` + Offline PWA, Web Push & Voice Ask), live deploy, incognito verification & green CI ✅
 
 ---
 
@@ -274,8 +283,9 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
    - Root: `backend/` · Build: `npm install && npm run build`
    - Start: `npx prisma db push && npm run prisma:seed && npm start`
    - Keep alive with a free **UptimeRobot** monitor pinging `/api/health` every 5 minutes
-5. **Frontend:** Vercel static SPA
-   - Root: `frontend/` · Env: `VITE_API_URL=https://<backend>`, `VITE_WS_URL=wss://<backend>`
+5. **Frontend:** **Cloudflare Pages** (free, unlimited bandwidth, fast in India) or **Netlify** static SPA — or serve directly behind **Caddy** on a single **Azure for Students** VM for zero-sleep single-origin HTTPS/WSS!
+   - Root: `frontend/` · Build: `npm run build` · Output: `dist`
+   - Env: `VITE_API_URL=https://<backend>`, `VITE_WS_URL=wss://<backend>`
 
 </details>
 
