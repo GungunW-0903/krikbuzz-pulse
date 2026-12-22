@@ -134,7 +134,7 @@ export async function getMatchLastSeq(matchId: string): Promise<number> {
   return res.rows[0]?.last_seq ?? 0;
 }
 
-export async function getBallsSince(matchId: string, sinceSeq: number, limit = 500): Promise<BallEvent[]> {
+export async function getBallsSince(matchId: string, sinceSeq: number, limit = 2500): Promise<BallEvent[]> {
   const res = await pool.query<BallRow>(
     'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq ASC LIMIT $3',
     [matchId, Math.max(0, sinceSeq), limit]

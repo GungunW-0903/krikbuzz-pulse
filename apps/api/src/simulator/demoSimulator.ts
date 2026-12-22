@@ -27,8 +27,13 @@ export function startDemoSimulator(): void {
     inFlight = true;
     try {
       const res = await recordNextDelivery(DEMO_MATCH_ID);
-      if (res.scoreboard.status === 'innings_break') pauseTicks = 2;
-      if (res.scoreboard.status === 'completed') pauseTicks = 3;
+      if (res.scoreboard.status === 'innings_break') {
+        pauseTicks = 3; // ~9s breather to read/hear G2 3-highlight innings summary
+      } else if (res.scoreboard.status === 'completed') {
+        pauseTicks = 4; // ~12s result display before next cycle starts (monotonic seq preserved!)
+      } else if (res.ball && res.ball.isLegal && res.ball.legalBallsAfter % 6 === 0) {
+        pauseTicks = 1; // Calm ~3s end-of-over breather so viewers can read/hear over run summary
+      }
     } catch (err) {
       console.warn('[simulator] tick failed:', (err as Error).message);
     } finally {

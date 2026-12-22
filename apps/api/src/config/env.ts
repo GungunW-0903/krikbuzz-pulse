@@ -25,7 +25,7 @@ const envSchema = z
       .optional()
       .default('true')
       .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
-    SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(2500),
+    SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(2900),
     RETENTION_CYCLES: z.coerce.number().int().min(2).max(50).default(5),
     MAX_OVERS_PER_INNINGS: z.coerce.number().int().min(2).max(20).default(20),
     GEMINI_API_KEY: z.string().optional().default(''),
