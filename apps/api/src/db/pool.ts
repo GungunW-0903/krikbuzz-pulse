@@ -23,7 +23,9 @@ export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
+  } finally {
+    client.release();
   }
 }

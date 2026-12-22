@@ -11,6 +11,11 @@ import { closeWsHub, initWsHub } from './realtime/wsHub.js';
 import { startDemoSimulator, stopDemoSimulator } from './simulator/demoSimulator.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
+import { chatRouter } from './routes/chat.js';
+import { askRouter } from './routes/ask.js';
+import { aiTelemetry } from './ai/llm.js';
+import { getActiveWsClientCount } from './realtime/wsHub.js';
+import { getMatchLastSeq } from './services/matchService.js';
 
 export function createApp() {
   const app = express();
@@ -34,6 +39,19 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/matches/:id/chat', chatRouter);
+  app.use('/api/matches/:id/ask', askRouter);
+  app.get('/api/matches/:id/telemetry', async (req, res) => {
+    const matchId = String(req.params.id);
+    const lastSeq = await getMatchLastSeq(matchId).catch(() => 0);
+    res.json({
+      instanceId: env.INSTANCE_ID,
+      adapter: realtimeAdapter.mode,
+      activeClients: getActiveWsClientCount(matchId),
+      lastSeq,
+      ai: { ...aiTelemetry },
+    });
+  });
   app.use('/api/matches', matchesRouter);
 
   app.use((req, res) => {

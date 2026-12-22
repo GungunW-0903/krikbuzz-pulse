@@ -5,7 +5,6 @@ import {
   bucketForRuns,
   createDemoMatchMeta,
   createInitialMatchState,
-  formatClassicCommentary,
   generateNextDelivery,
   replayBalls,
   scorePrediction,
@@ -21,6 +20,8 @@ import {
 import { env } from '../config/env.js';
 import { pool, withTransaction } from '../db/pool.js';
 import { broadcastEvent } from '../realtime/wsHub.js';
+import { enqueueBallCommentary } from '../ai/commentary.js';
+import { generateAndSaveInningsSummary } from '../ai/inningsSummary.js';
 
 interface MatchRow {
   id: string;
@@ -461,22 +462,16 @@ export async function recordNextDelivery(
     });
   }
 
-  // 3. Phase 1 async commentary hook (Phase 2 upgrades this with Gemini/Groq + Quota Shield!)
-  setImmediate(async () => {
-    const text = formatClassicCommentary(ball);
-    await pool
-      .query(
-        `UPDATE balls SET commentary = $3, commentary_source = 'fallback' WHERE match_id = $1 AND seq = $2`,
-        [matchId, ball.seq, text]
-      )
-      .catch(() => {});
-    await broadcastEvent(matchId, {
-      type: 'commentary',
-      seq: ball.seq,
-      text,
-      source: 'fallback',
-    });
-  });
+  // 3. Non-blocking async AI commentary queue + Quota Shield (M6a)
+  enqueueBallCommentary(matchId, ball, Boolean(hasOverride));
+
+  // 4. Auto-generate G2 3-highlight AI innings summary when innings 1 or 2 finishes
+  const finalSb = txResult.scoreboard;
+  if (finalSb.status === 'innings_break') {
+    void generateAndSaveInningsSummary(matchId, ball.cycle, 1, finalSb).catch(() => {});
+  } else if (finalSb.status === 'completed') {
+    void generateAndSaveInningsSummary(matchId, ball.cycle, 2, finalSb).catch(() => {});
+  }
 
   return { action: 'ball', ball, scoreboard: txResult.scoreboard };
 }

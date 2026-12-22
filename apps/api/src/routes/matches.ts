@@ -108,6 +108,40 @@ matchesRouter.post('/:id/predictions', requireAuth, async (req, res, next) => {
   }
 });
 
+// GET /api/matches/:id/predictions/me — current user's active cycle picks
+matchesRouter.get('/:id/predictions/me', requireAuth, async (req, res, next) => {
+  try {
+    const matchId = String(req.params.id);
+    const rows = await pool.query(
+      `SELECT id, innings, over_num AS over, cycle, bucket, actual_runs, points, settled_at, created_at
+       FROM predictions WHERE match_id = $1 AND user_id = $2 ORDER BY innings DESC, over_num DESC`,
+      [matchId, req.user!.sub]
+    );
+    res.json({ predictions: rows.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/matches/:id/summaries — G2 innings summaries
+matchesRouter.get('/:id/summaries', async (req, res, next) => {
+  try {
+    const matchId = String(req.params.id);
+    const m = await pool.query<{ current_cycle: number }>('SELECT current_cycle FROM matches WHERE id = $1', [matchId]);
+    if (m.rowCount === 0) {
+      res.status(404).json({ error: 'Match not found.' });
+      return;
+    }
+    const rows = await pool.query(
+      'SELECT innings, cycle, headline, highlights, source, created_at FROM innings_summaries WHERE match_id = $1 AND cycle = $2 ORDER BY innings ASC',
+      [matchId, m.rows[0].current_cycle]
+    );
+    res.json({ summaries: rows.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/matches/:id/leaderboard
 matchesRouter.get('/:id/leaderboard', async (req, res, next) => {
   try {

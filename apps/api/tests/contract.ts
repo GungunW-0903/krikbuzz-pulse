@@ -118,7 +118,65 @@ async function main() {
   assert(codes[0] === 201 && codes[1] === 409, `Concurrent double-submit must yield [201, 409], got [${codes.join(', ')}]`);
   console.log('  ✓ Predictions validation (400) + concurrent DB UNIQUE double-submit ([201, 409])');
 
-  // 5. Leaderboard + balls?since=0 + WS zero-gap replay
+  // 5. Fan Chat: AI moderation HTTP 422 (never persisted!) + sliding-window 5/10s HTTP 429 + Retry-After (M5)
+  const badChat = await req('/api/matches/demo/chat', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${fanToken}` },
+    body: JSON.stringify({ text: 'you are a fucking idiot' }),
+  });
+  assert(
+    badChat.status === 422 && badChat.json.code === 'MODERATION_BLOCKED',
+    `Abusive chat must return 422 MODERATION_BLOCKED (got ${badChat.status} ${JSON.stringify(badChat.json)})`
+  );
+  const chatHistoryAfterBlock = await req('/api/matches/demo/chat');
+  assert(
+    !(chatHistoryAfterBlock.json.messages as Array<{ text: string }>).some((m) => m.text.includes('fucking')),
+    'Blocked message MUST NOT be persisted in chat_messages'
+  );
+
+  let got429 = false;
+  let retryAfterHeader: string | null = null;
+  for (let i = 0; i < 7; i += 1) {
+    const r = await fetch(`${BASE}/api/matches/demo/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fanToken}` },
+      body: JSON.stringify({ text: `Go Mavericks cheer #${i + 1}!` }),
+    });
+    if (r.status === 429) {
+      got429 = true;
+      retryAfterHeader = r.headers.get('retry-after');
+      break;
+    }
+  }
+  assert(got429 && Boolean(retryAfterHeader), `Chat must return 429 with Retry-After header (got429=${got429}, retryAfter=${retryAfterHeader})`);
+  console.log(`  ✓ M5 Chat moderation (422 MODERATION_BLOCKED, not persisted) + rate limit (429, Retry-After: ${retryAfterHeader}s)`);
+
+  // 6. Ask the Match: grounded SQL answer + meta + out-of-scope refusal (M6b)
+  const askGrounded = await req('/api/matches/demo/ask', {
+    method: 'POST',
+    body: JSON.stringify({ question: 'Who is the top scorer?' }),
+  });
+  const askMeta = askGrounded.json.meta as { intent?: string; verified?: boolean; source?: string };
+  assert(
+    askGrounded.status === 200 &&
+      typeof askGrounded.json.answer === 'string' &&
+      askMeta?.intent === 'top_scorers' &&
+      askMeta?.verified === true,
+    `Grounded /ask failed: ${JSON.stringify(askGrounded)}`
+  );
+
+  const askRefuse = await req('/api/matches/demo/ask', {
+    method: 'POST',
+    body: JSON.stringify({ question: 'What is the weather in Mumbai today?' }),
+  });
+  const refuseMeta = askRefuse.json.meta as { source?: string; verified?: boolean };
+  assert(
+    askRefuse.status === 200 && refuseMeta?.source === 'refusal' && refuseMeta?.verified === true,
+    `Out-of-scope /ask must refuse cleanly: ${JSON.stringify(askRefuse)}`
+  );
+  console.log('  ✓ M6b Ask the Match (grounded SQL + verified meta + out-of-scope refusal)');
+
+  // 7. Leaderboard + balls?since=0 + WS zero-gap replay
   const lb = await req('/api/matches/demo/leaderboard');
   assert(lb.status === 200 && Array.isArray(lb.json.leaderboard), 'GET /leaderboard must return array');
 
@@ -141,7 +199,7 @@ async function main() {
   }
   console.log(`  ✓ WS /ws?matchId=demo&since=0 (${seqs.length} balls strictly ordered, zero duplicates)`);
 
-  console.log('\nALL PHASE 1 (M1–M4) CONTRACT CHECKS PASSED!');
+  console.log('\nALL M1–M6 CONTRACT CHECKS PASSED!');
 }
 
 main().catch((err) => {
