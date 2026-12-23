@@ -1,0 +1,224 @@
+import type { Server as HttpServer } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { env } from '../config/env.js';
+import { logInfo, logWarn } from '../lib/logger.js';
+import { publishMatchEvent, subscribeMatchChannel } from '../lib/redis.js';
+import { telemetry } from '../lib/telemetry.js';
+import { getBallsSince, getMatchLastSeq } from '../services/matchService.js';
+import type { ServerWsMessage } from '../domain/types.js';
+import { CatchUpBuffer } from './catchupBuffer.js';
+
+interface ClientEntry {
+  ws: WebSocket;
+  matchId: string;
+  buffer: CatchUpBuffer;
+  isAlive: boolean;
+}
+
+const clientsByMatch = new Map<string, Set<ClientEntry>>();
+const roomUnsubscribes = new Map<string, () => void>();
+let wss: WebSocketServer | null = null;
+let heartbeatTimer: NodeJS.Timeout | null = null;
+
+function ensureRoomSubscription(matchId: string): void {
+  if (roomUnsubscribes.has(matchId)) return;
+
+  const unsubscribe = subscribeMatchChannel(matchId, (_channel, rawPayload) => {
+    const clients = clientsByMatch.get(matchId);
+    if (!clients || clients.size === 0) return;
+
+    let parsed: ServerWsMessage;
+    try {
+      parsed = JSON.parse(rawPayload) as ServerWsMessage;
+    } catch {
+      return;
+    }
+
+    const fanoutStart = performance.now();
+    // Reuse the single pre-serialized JSON string across ALL clients (100K-scale habit!)
+    for (const client of clients) {
+      if (client.ws.readyState === WebSocket.OPEN) {
+        client.buffer.onLiveEvent(parsed, rawPayload);
+      }
+    }
+    if (parsed.type === 'ball') {
+      telemetry.fanoutLatency.record(performance.now() - fanoutStart);
+    }
+  });
+
+  roomUnsubscribes.set(matchId, unsubscribe);
+}
+
+function maybeCleanupRoom(matchId: string): void {
+  const clients = clientsByMatch.get(matchId);
+  if (clients && clients.size > 0) return;
+  const unsub = roomUnsubscribes.get(matchId);
+  if (unsub) {
+    unsub();
+    roomUnsubscribes.delete(matchId);
+  }
+  clientsByMatch.delete(matchId);
+}
+
+function updateActiveClientCount(): void {
+  let total = 0;
+  for (const set of clientsByMatch.values()) {
+    total += set.size;
+  }
+  telemetry.activeWsClients = total;
+}
+
+function safeSend(ws: WebSocket, serialized: string): void {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(serialized);
+  }
+}
+
+export async function broadcastMatchEvent(matchId: string, event: ServerWsMessage): Promise<void> {
+  const serialized = JSON.stringify(event);
+  await publishMatchEvent(matchId, serialized);
+}
+
+export function initWsHub(server: HttpServer): WebSocketServer {
+  wss = new WebSocketServer({ server, path: '/ws' });
+
+  wss.on('connection', async (ws, req) => {
+    const url = new URL(req.url ?? '/ws', `http://${req.headers.host ?? 'localhost'}`);
+    const matchId = (url.searchParams.get('matchId') ?? 'demo').trim() || 'demo';
+    const sinceParam = url.searchParams.get('since');
+    const parsedSince = sinceParam !== null && sinceParam !== '' ? Number.parseInt(sinceParam, 10) : null;
+    const isReconnect = parsedSince !== null && Number.isFinite(parsedSince) && parsedSince >= 0;
+    const sinceSeq = isReconnect ? parsedSince : 0;
+
+    // 1. Register room subscription & CatchUpBuffer FIRST (before DB query!)
+    ensureRoomSubscription(matchId);
+    const buffer = new CatchUpBuffer(sinceSeq, (serialized) => safeSend(ws, serialized));
+    const entry: ClientEntry = { ws, matchId, buffer, isAlive: true };
+
+    let room = clientsByMatch.get(matchId);
+    if (!room) {
+      room = new Set();
+      clientsByMatch.set(matchId, room);
+    }
+    room.add(entry);
+    updateActiveClientCount();
+
+    ws.on('pong', () => {
+      entry.isAlive = true;
+    });
+
+    ws.on('message', async (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString()) as { type?: string; since?: number };
+        if (msg.type === 'ping') {
+          safeSend(ws, JSON.stringify({ type: 'pong', serverTime: new Date().toISOString() }));
+        } else if (msg.type === 'sync' && typeof msg.since === 'number' && msg.since >= 0) {
+          const missed = await getBallsSince(matchId, Math.floor(msg.since));
+          for (const ball of missed) {
+            safeSend(
+              ws,
+              JSON.stringify({
+                type: 'ball',
+                seq: ball.seq,
+                ball,
+                replayed: true,
+              } satisfies ServerWsMessage)
+            );
+          }
+        }
+      } catch {
+        // Ignore malformed client frames without crashing the socket
+      }
+    });
+
+    const cleanup = () => {
+      const currentRoom = clientsByMatch.get(matchId);
+      currentRoom?.delete(entry);
+      maybeCleanupRoom(matchId);
+      updateActiveClientCount();
+    };
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+
+    // 2. Fetch missed balls from Postgres (strictly `seq > sinceSeq`)
+    try {
+      const catchupStart = performance.now();
+      let replayedCount = 0;
+
+      if (isReconnect) {
+        const missedBalls = await getBallsSince(matchId, sinceSeq);
+        const frames: Array<Extract<ServerWsMessage, { type: 'ball' }>> = missedBalls.map((ball) => ({
+          type: 'ball',
+          seq: ball.seq,
+          ball,
+        }));
+        replayedCount = buffer.replayFromDb(frames);
+        const catchupMs = performance.now() - catchupStart;
+        telemetry.catchupLatency.record(catchupMs);
+        telemetry.replaysServed += 1;
+        telemetry.totalReplayedBalls += replayedCount;
+      }
+
+      // 3. Drain staging buffer (deduplicating overlap) & flip atomically to LIVE
+      const drained = buffer.flushToLive();
+      const dbLastSeq = await getMatchLastSeq(matchId);
+      const effectiveLastSeq = Math.max(dbLastSeq, buffer.lastSeq);
+
+      const ack: ServerWsMessage = {
+        type: 'connected',
+        matchId,
+        instanceId: env.INSTANCE_ID,
+        replayedCount: replayedCount + drained,
+        lastSeq: effectiveLastSeq,
+        serverTime: new Date().toISOString(),
+      };
+      safeSend(ws, JSON.stringify(ack));
+    } catch (err) {
+      logWarn('ws', 'Catch-up replay failed; flushing live stream', {
+        matchId,
+        sinceSeq,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      buffer.flushToLive();
+    }
+  });
+
+  // Periodic WebSocket heartbeat to evict dead sockets quickly
+  heartbeatTimer = setInterval(() => {
+    if (!wss) return;
+    for (const room of clientsByMatch.values()) {
+      for (const client of room) {
+        if (!client.isAlive) {
+          client.ws.terminate();
+          continue;
+        }
+        client.isAlive = false;
+        if (client.ws.readyState === WebSocket.OPEN) {
+          client.ws.ping();
+        }
+      }
+    }
+  }, 25_000);
+  heartbeatTimer.unref?.();
+
+  logInfo('ws', 'Native WebSocket hub listening at /ws?matchId=<id>&since=<seq>', {
+    instanceId: env.INSTANCE_ID,
+  });
+  return wss;
+}
+
+export async function closeWsHub(): Promise<void> {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  for (const unsub of roomUnsubscribes.values()) unsub();
+  roomUnsubscribes.clear();
+  clientsByMatch.clear();
+  updateActiveClientCount();
+
+  if (wss) {
+    await new Promise<void>((resolve) => wss!.close(() => resolve()));
+    wss = null;
+  }
+}
