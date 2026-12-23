@@ -13,6 +13,8 @@ import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
 import { chatRouter } from './routes/chat.js';
 import { askRouter } from './routes/ask.js';
+import { pushRouter } from './routes/push.js';
+import { initWebPush } from './lib/push.js';
 import { aiTelemetry } from './ai/llm.js';
 import { getActiveWsClientCount } from './realtime/wsHub.js';
 import { getMatchLastSeq } from './services/matchService.js';
@@ -39,6 +41,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/push', pushRouter);
   app.use('/api/matches/:id/chat', chatRouter);
   app.use('/api/matches/:id/ask', askRouter);
   app.get('/api/matches/:id/telemetry', async (req, res) => {
@@ -76,6 +79,7 @@ async function main() {
   await runMigrations();
   await seedDatabase();
   await realtimeAdapter.init();
+  initWebPush();
 
   const app = createApp();
   const server = http.createServer(app);

@@ -32,6 +32,7 @@ import {
   type InningsSummaryItem,
 } from '@/lib/api';
 import { radioEngine } from '@/lib/radioEngine';
+import { toggleWicketPushAlerts } from '@/lib/pushClient';
 
 const MATCH_ID = 'demo';
 type MobileTab = 'live' | 'predict' | 'chat' | 'ask';
@@ -62,6 +63,7 @@ export default function KrikbuzzLivePage() {
   // UI State
   const [radioOn, setRadioOn] = useState(false);
   const [radioSpeaking, setRadioSpeaking] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
   const [tone, setTone] = useState<CommentaryTone>('classic');
   const [scrubIndex, setScrubIndex] = useState<number | null>(null);
   const [railTab, setRailTab] = useState<'predict' | 'chat' | 'ask'>('predict');
@@ -424,7 +426,15 @@ export default function KrikbuzzLivePage() {
           radioSpeaking={radioSpeaking}
           onToggleRadio={toggleRadio}
           onOpenXRay={() => setXrayOpen(true)}
-          onAlertsClick={() => showToast('Web Push wicket alerts — coming in the next Phase 3 step!')}
+          onAlertsClick={() => {
+            void toggleWicketPushAlerts(pushEnabled, MATCH_ID)
+              .then((r) => {
+                setPushEnabled(r.enabled);
+                showToast(r.message);
+              })
+              .catch(() => showToast('Could not update push subscription.'));
+          }}
+          alertsOn={pushEnabled}
           userLabel={user?.name ?? null}
           isAdmin={user?.role === 'admin'}
           onAuthClick={() => setAuthOpen(true)}

@@ -183,19 +183,19 @@ export function initWsHub(server: HttpServer): WebSocketServer {
     try {
       if (isReconnect) {
         const { balls, scoreboardForBall } = await getBallsSinceWithScoreboard(matchId, sinceSeq);
-        for (const item of balls) {
+        for (let i = 0; i < balls.length; i += 1) {
+          const item = balls[i];
           if (item.seq <= ctx.lastSentSeq) {
             ctx.duplicatesDropped += 1;
             continue;
           }
           ctx.lastSentSeq = item.seq;
-          const frame: ServerWsMessage = {
-            type: 'ball',
-            seq: item.seq,
-            ball: item,
-            scoreboard: scoreboardForBall,
-            replayed: true,
-          };
+          // Attach full scoreboard snapshot on the FINAL replayed ball to avoid 30x payload amplification
+          // during large `since=0` catch-ups (prevents tripping the 1 MB backpressure guard!).
+          const isLast = i === balls.length - 1;
+          const frame = isLast
+            ? { type: 'ball' as const, seq: item.seq, ball: item, scoreboard: scoreboardForBall, replayed: true }
+            : { type: 'ball' as const, seq: item.seq, ball: item, replayed: true };
           safeSend(ctx, JSON.stringify(frame));
           replayedCount += 1;
         }

@@ -117,6 +117,17 @@ export const api = {
   getTelemetry: (id = 'demo') => req<TelemetryPayload>(`/api/matches/${id}/telemetry`),
   simulate: (id: string, payload: Record<string, unknown> = {}) =>
     req<{ scoreboard: ScoreboardSnapshot }>(`/api/matches/${id}/simulate`, { method: 'POST', body: JSON.stringify(payload) }),
+  getVapidKey: () => req<{ enabled: boolean; publicKey: string | null }>('/api/push/vapid-public-key'),
+  subscribePush: (matchId: string, subscription: PushSubscriptionJSON) =>
+    req<{ subscribed: boolean; enabled: boolean }>('/api/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ matchId, subscription }),
+    }),
+  unsubscribePush: (endpoint: string) =>
+    req<{ subscribed: boolean }>('/api/push/unsubscribe', {
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint }),
+    }),
 };
 
 export function getWsUrl(matchId: string, since: number): string {

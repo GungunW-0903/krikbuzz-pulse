@@ -14,7 +14,7 @@ interface StadiumHeroProps {
   onToggleRadio: () => void;
   onOpenXRay: () => void;
   onAlertsClick: () => void;
-  alertsNote?: boolean;
+  alertsOn?: boolean;
   userLabel: string | null;
   isAdmin: boolean;
   onAuthClick: () => void;
@@ -60,6 +60,7 @@ export function StadiumHero({
   onToggleRadio,
   onOpenXRay,
   onAlertsClick,
+  alertsOn,
   userLabel,
   isAdmin,
   onAuthClick,
@@ -111,10 +112,15 @@ export function StadiumHero({
           <button
             type="button"
             onClick={onAlertsClick}
-            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 transition"
+            className={`hidden md:inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              alertsOn
+                ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                : 'border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/10'
+            }`}
+            title={alertsOn ? 'Wicket Web Push alerts ON' : 'Enable Web Push wicket alerts'}
           >
-            <Bell className="h-3.5 w-3.5 text-slate-300" />
-            Alerts
+            <Bell className={`h-3.5 w-3.5 ${alertsOn ? 'text-amber-300' : 'text-slate-300'}`} />
+            {alertsOn ? 'Alerts On' : 'Alerts'}
           </button>
 
           <button

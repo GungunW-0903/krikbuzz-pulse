@@ -22,6 +22,7 @@ import { pool, withTransaction } from '../db/pool.js';
 import { broadcastEvent } from '../realtime/wsHub.js';
 import { enqueueBallCommentary } from '../ai/commentary.js';
 import { generateAndSaveInningsSummary } from '../ai/inningsSummary.js';
+import { sendWicketPush } from '../lib/push.js';
 
 interface MatchRow {
   id: string;
@@ -465,7 +466,17 @@ export async function recordNextDelivery(
   // 3. Non-blocking async AI commentary queue + Quota Shield (M6a)
   enqueueBallCommentary(matchId, ball, Boolean(hasOverride));
 
-  // 4. Auto-generate G2 3-highlight AI innings summary when innings 1 or 2 finishes
+  // 4. Async Web Push wicket alert (Bonus 2 — never blocks WS fan-out!)
+  if (ball.isWicket) {
+    void sendWicketPush({
+      matchId,
+      title: `WICKET! ${ball.battingTeam} ${txResult.scoreboard.runs}/${txResult.scoreboard.wickets}`,
+      body: `${ball.dismissedPlayer ?? ball.striker} (${ball.wicketType ?? 'out'}) off ${ball.bowler} · ${txResult.scoreboard.overs} ov`,
+      url: '/',
+    }).catch(() => {});
+  }
+
+  // 5. Auto-generate G2 3-highlight AI innings summary when innings 1 or 2 finishes
   const finalSb = txResult.scoreboard;
   if (finalSb.status === 'innings_break') {
     void generateAndSaveInningsSummary(matchId, ball.cycle, 1, finalSb).catch(() => {});
