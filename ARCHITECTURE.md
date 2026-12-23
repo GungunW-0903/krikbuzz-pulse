@@ -65,7 +65,7 @@ A naive implementation queries Postgres for `seq > S`, sends those rows, and *th
 **Our solution — `CatchUpBuffer` (`backend/src/realtime/catchupBuffer.ts`):**
 1. Client reconnects to `/ws?matchId=demo&since=S`.
 2. Hub **first registers** the socket's `CatchUpBuffer(S)` into the match room listener (`mode = "catching_up"`). Any live ball arriving during the DB read is appended to `staging[]` instead of sent out-of-order.
-3. Hub queries Postgres: `WHERE matchId = :id AND seq > S ORDER BY seq ASC`.
+3. The hub captures the current sequence H after subscribing. It reads up to 128 balls per query with `WHERE matchId = :id AND seq > S AND seq <= H ORDER BY seq ASC`, moving S forward after each batch.
 4. **Phase 1 (`replayFromDb`)** streams missed DB rows strictly in order and tracks `highestSentSeq`.
 5. **Phase 2 (`flushToLive`)** sorts `staging[]` by `seq`, drops anything `<= highestSentSeq` (deduplicating overlap), emits the remaining frames, and flips `mode = "live"`.
 6. **Looping demo match safety:** When the demo match finishes Innings 2 and restarts, `cycle` increments and `cycleStartSeq` advances, while `seq` **never resets backwards**. Reconnecting clients always stay monotonic.
@@ -74,10 +74,10 @@ A naive implementation queries Postgres for `seq > S`, sends those rows, and *th
 
 ## Walkthrough Deep Dive #2: How We Stop the AI from Inventing Stats
 
-1. **Non-blocking commentary via transactional outbox (`M6a`)**: The simulator atomically persists the `Ball` row + a `CommentaryJob` outbox row inside one Prisma transaction and broadcasts the raw `ball` frame immediately (< 20 ms). An async outbox worker passes *only* that delivery's fact JSON to Gemini and pushes a `{ type: "commentary", seq, commentary, source }` patch later. If Gemini times out or rate-limits, a deterministic ball-only fallback runs and a circuit breaker opens for 30s.
+1. **Non-blocking commentary via transactional outbox (`M6a`)**: The simulator atomically persists the `Ball` row + a `CommentaryJob` outbox row inside one Prisma transaction and broadcasts one shared scoreboard snapshot with the live `ball` frame before waiting for commentary. An async outbox worker passes *only* that delivery's fact JSON to Gemini and pushes a `{ type: "commentary", seq, commentary, source }` patch later. If Gemini times out or rate-limits, a deterministic ball-only fallback runs and a circuit breaker opens for 30s.
 2. **Tool-calling SQL RAG (`M6b`)**: For `"Ask the match"`, the LLM **never computes math over raw ball logs**. Intent selection runs read-only aggregation tools (`get_top_scorers`, `get_top_bowlers`, `get_over_breakdown`, `get_wickets`, `get_player_stats`, `get_partnerships`, `get_match_summary`) directly against Postgres-derived state.
 3. **Out-of-scope refusal**: Historical, external, or unrecorded queries (weather, speed gun, IPL trivia, future overs) are deterministically refused before calling the LLM.
-4. **Post-generation Entity-Bound Numeric Citation Verifier v2 (`numericVerifier.ts`)**: Layer A verifies every numeric token in the LLM's draft exists in the authoritative tool output JSON (catching invented stats). Layer B splits the draft into entity-scoped clauses and ensures numbers cited next to a player name actually belong to that player (catching swapped player stats!). On failure, the draft is discarded, `telemetry.ai.askVerifierCatches` (and `entitySwapCatches`) increments, and the deterministic exact DB template is returned with clickable ball `seq` citations.
+4. **Post-generation Entity-Bound Numeric Citation Verifier v2 (`numericVerifier.ts`)**: Layer A verifies every numeric token in the LLM's draft exists in the authoritative tool output JSON (catching invented stats). Layer B splits the draft into entity-scoped clauses and ensures numbers cited next to a player name actually belong to that player (catching swapped player stats!). The final check only permits complete sentences copied from the server-computed answer. This also catches a correct number attached to the wrong metric. Rejected drafts increment the verifier counter and return the computed text with clickable ball `seq` citations.
 
 ---
 
@@ -87,7 +87,7 @@ Ranked in order of failure:
 1. **Single-node WebSocket RAM, CPU & file descriptors**: 100k TLS WS connections exceed one container's memory/FD budget and single-threaded JSON serialization loop.
    - *Fix*: Run 10–20 stateless WS gateway pods behind a Layer-4/7 load balancer (ALB / Envoy), share pre-serialized JSON buffers per broadcast frame (serialize once per match, not 100k times!).
 2. **Reconnect thundering herd hitting Postgres**: If a brief blip drops 50k fans and all hit `/ws?since=S` simultaneously, 50k identical DB range queries saturate Postgres.
-   - *Fix*: Maintain a **Redis Streams / ring-buffer hot cache** of the last 500 serialized balls per match (`XREVRANGE`), serving 99.9% of reconnect replays from memory with zero DB load, plus jittered exponential backoff on the client (already implemented in `wsClient.ts`).
+   - *Fix*: Maintain a **Redis Streams / ring-buffer hot cache** of the last 500 serialized balls per match (`XREVRANGE`), serving recent reconnects from memory with Postgres fallback, plus jittered exponential backoff on the client (already implemented in `wsClient.ts`).
 3. **Broadcast fan-out amplification & LLM rate limits**:
    - *Fix*: Shard Redis Pub/Sub channels or migrate to NATS/Kafka; keep LLM commentary generated **once per ball** (already decoupled!), never per viewer; cache hot `"Ask the match"` questions by normalized intent + `lastSeq`.
 4. **Write contention on `Match.lastSeq` / `Prediction` settlement**:

@@ -13,7 +13,7 @@
 ![Node.js](https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=node.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-Pub%2FSub-DC382D?style=flat-square&logo=redis&logoColor=white)
-![Gemini](https://img.shields.io/badge/Gemini-2.0%20Flash-8E75B2?style=flat-square)
+![Gemini](https://img.shields.io/badge/Gemini-3.5%20Flash--Lite-8E75B2?style=flat-square)
 ![PWA](https://img.shields.io/badge/PWA-Offline%20First-10B981?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-0f172a?style=flat-square)
 
@@ -24,7 +24,7 @@
 ---
 
 
-Most submissions for a live cricket match centre wrap a `setInterval` score loop with Socket.IO and dump raw match JSON into an LLM prompt. **Krikbuzz Pulse** treats this like a real production broadcast system — engineered around the exact failure modes judges probe in automated tests and technical walkthroughs:
+The main engineering risks are delivery order, over locking, and keeping model calls off the live path.
 
 | Real-World Failure Mode | Typical Submission | **Krikbuzz Pulse Engineering** |
 |---|---|---|
@@ -61,7 +61,7 @@ flowchart LR
   subgraph Data["Persistence · Pub/Sub · LLM"]
     PG[("PostgreSQL (Neon)<br/>ACID Source of Truth")]
     RD[("Redis (Upstash)<br/>Pub/Sub + ZSET Limiter")]
-    LLM["Google Gemini 2.0 Flash<br/>(Circuit Breaker + Fallback)"]
+    LLM["Google Gemini 3.5 Flash-Lite<br/>(Circuit Breaker + Fallback)"]
   end
 
   UI <--> API
@@ -124,10 +124,10 @@ User Question
 [2] Deterministic SQL Tools ──▶ Runs exact aggregations over Postgres state (get_top_scorers, get_wickets, etc.)
    │
    ▼
-[3] Gemini 2.0 Flash        ──▶ Phrasing ONLY (temperature: 0.1) — LLM never performs arithmetic
+[3] Gemini 3.5 Flash-Lite        ──▶ Selects complete, precomputed statements
    │
    ▼
-[4] Numeric Citation Verify ──▶ Extracts every number in draft & verifies presence in tool output JSON
+[4] Numeric Citation Verify ──▶ Checks numbers, player bindings and exact fact text
                                 ├─ PASS ──▶ Return answer + Verified from DB badge + ball seq citations
                                 └─ FAIL ──▶ Discard draft, increment verifier catch metric, return exact DB template
 ```
@@ -162,17 +162,15 @@ User Question
 
 ---
 
-## 5-Day Build Progression
+## Judge walkthrough
 
-> Commits are shipped in genuine daily engineering milestones across **21 Dec – 27 Dec 2026** (fresh public repo, zero secrets in history):
+1. Open the match centre at http://localhost:5173 after running `docker compose up --build`. Select a recent delivery or a win probability marker to focus its commentary.
+2. Press **E** to open Engine Room. Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates. The client stores its last received sequence. The hub joins the room first, reads Postgres in batches through a fixed sequence, then drains newer buffered balls in order.
+3. Ask “Who is the top scorer?” and open a cited ball. Ask for the weather to see a refusal. The server builds verified sentences from stored deliveries. Gemini can select complete sentences. A failed numeric, entity or text check returns the computed answer.
+4. Sign in as a fan. Pick an over bucket, watch the six legal-ball markers and check the leaderboard after settlement. A wide locks an over but does not consume a legal ball.
+5. Reload offline after the PWA has installed, then reconnect. Test the deployed URL with the load command below. The [scaling notes](docs/SCALING_100K.md) cover the 100,000-fan question.
 
-- **Day 1 (21 Dec) — Live:** Monorepo scaffold, GitHub Actions CI, Prisma schema, `.env.example`, Docker Compose (`G1`), Auth & RBAC (`M1`), Architecture & Contract docs
-- **Day 2 (22 Dec):** Cricket state machine (`M2`), looping simulator, Two-Phase Catch-Up Buffer & Redis WS Hub (`M3`, `G1`)
-- **Day 3 (23 Dec):** Transactional predictions (`M4`), sliding-window rate limiter & hybrid AI moderation `422` (`M5`)
-- **Day 4 (24–25 Dec):** Non-blocking commentary, SQL-tool RAG, Numeric Citation Verifier (`M6`, `G2`), contract & 50-client WS load tests + Render backend deploy
-- **Day 5 (26–27 Dec):** Broadcast Control Room PWA frontend (`M7` + Offline PWA, Web Push & Voice Ask), live deploy, incognito verification & green CI ✅
-
----
+**Deployment checks** — Set a private JWT secret and admin password before first boot. Use HTTPS/WSS and configure the frontend origin. Set `GEMINI_API_KEY` for model-backed commentary, moderation, answers and highlights. Without it, the server uses deterministic fallbacks. Supply VAPID keys to both API instances for wicket alerts. Voice availability depends on the device and browser.
 
 ## Repository Structure
 
@@ -233,7 +231,7 @@ Full schema reference: [`docs/API_CONTRACT.md`](./docs/API_CONTRACT.md).
 ```bash
 docker compose up --build
 ```
-Starts Postgres (`:5432`), Redis (`:6379`), `api-1` (`:4000`, simulator ON), and `api-2` (`:4001`, simulator OFF — fans out via Redis pub/sub).
+Open http://localhost:5173. Compose starts Postgres (`:5432`), Redis (`:6379`), `api-1` (`:4000`, simulator ON), and `api-2` (`:4001`, simulator OFF — fans out via Redis pub/sub).
 
 ### Option B — Manual Local Setup (Neon + Optional Upstash + Gemini)
 ```bash
@@ -252,6 +250,11 @@ npm run dev
 ```
 
 ### Verify Unit Tests, Contract Suite & 50-Client WS Load Test
+
+The CI workflow runs `npm run test:season` in the backend on a fresh loopback test database with the simulator stopped. It verifies a wide opening the over, duplicate picks, 10/3 settlement and 501 consecutive deliveries through both REST and WebSocket replay. Use a disposable database for this test.
+
+For the live load test, set `TARGET_URL` to the deployment origin and use a clock synchronized with the server. The script checks every observed sequence at all 50 clients and reports both emission-to-receipt time and fan-out spread. Run the contract test against a test deployment because it creates users, sends chat and simulates a delivery.
+
 ```bash
 cd backend
 npm test                  # Unit tests (cricket, predictions, CatchUpBuffer, verifier, rate limit)
@@ -276,7 +279,7 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
 </details>
 
 <details>
-<summary><b>Free-Tier Production Deployment (Live Until 31 Jan)</b></summary>
+<summary><b>Deployment configuration</b></summary>
 
 1. **PostgreSQL:** Neon free tier → `DATABASE_URL`
 2. **Redis (optional, enables `G1`):** Upstash free tier → `REDIS_URL`
@@ -294,9 +297,9 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
 <details>
 <summary><b>AI Usage Log</b></summary>
 
-- **Architecture & Scaffolding:** Used Google Antigravity to iterate on the Two-Phase Catch-Up Buffer, Numeric Citation Verifier, Prisma schema, CI workflow, Broadcast PWA UI, and test harness.
+- **Architecture & Scaffolding:** Used Codex for interface design, replay and prediction changes, and integration testing. Used Google Antigravity to iterate on the Two-Phase Catch-Up Buffer, Numeric Citation Verifier, Prisma schema, CI workflow, Broadcast PWA UI, and test harness.
 - **Verification & Ownership:** Every core invariant (`cricket.ts`, `predictions.ts`, `catchupBuffer.ts`, `numericVerifier.ts`, `rateLimit.ts`) is isolated as a small, pure, unit-tested TypeScript module reviewed line-by-line for the 20-minute AI walkthrough.
-- **Runtime AI:** Google Gemini (`gemini-2.0-flash`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
+- **Runtime AI:** Google Gemini (`gemini-3.5-flash-lite`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
 
 </details>
 

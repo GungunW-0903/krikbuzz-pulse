@@ -14,6 +14,7 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",
+    "test:season": "tsx tests/contract/season.test.ts",
     "test:contract": "tsx tests/contract/api-contract.test.ts",
     "loadtest": "tsx scripts/loadtest-50.ts",
     "vapid:generate": "node -e \"import('web-push').then(w => console.log(JSON.stringify(w.default.generateVAPIDKeys(), null, 2)))\"",

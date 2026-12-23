@@ -8,7 +8,27 @@ on:
 
 jobs:
   backend:
-    name: Backend Typecheck, Build & Unit Tests
+    name: Backend, PostgreSQL contract and 50-client replay
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krikbuzz_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz_test
+      REDIS_URL: redis://127.0.0.1:6379
+      TARGET_URL: http://127.0.0.1:4000
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,6 +45,24 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - run: npx prisma db push --skip-generate
+      - name: Exercise prediction settlement, REST and reconnect across cycles
+        run: |
+          ENABLE_SIMULATOR=false node dist/server.js &
+          api=$!
+          trap 'kill "$api" || true; wait "$api" || true' EXIT
+          curl --fail --retry 12 --retry-connrefused --retry-delay 1 "$TARGET_URL/api/health"
+          npm run test:season
+          npm run test:contract
+      - name: Receive the leader's deliveries through a Redis follower
+        run: |
+          node dist/server.js &
+          leader=$!
+          INSTANCE_ID=api-2 ENABLE_SIMULATOR=false PORT=4001 node dist/server.js &
+          follower=$!
+          trap 'kill "$leader" "$follower" || true' EXIT
+          curl --fail --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4001/api/health
+          TARGET_URL=http://127.0.0.1:4001 npm run loadtest
 
   frontend:
     name: Frontend Typecheck & PWA Build

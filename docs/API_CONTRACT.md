@@ -29,12 +29,12 @@ Every required endpoint and WebSocket message shape kept **exact** for automated
 
 - **URL:** `/ws?matchId=<id>&since=<seq>` (native WebSocket — *not* Socket.IO)
 - **Server → Client JSON Messages:**
-  - Ball frame (replayed or live): `{ "type": "ball", "seq": <monotonic int>, "ball": {...}, "scoreboard": {...}, "replayed"?: true }`
+  - Ball frame (replayed or live): `{ "type": "ball", "seq": <monotonic int>, "ball": {...}, "scoreboard"?: {...}, "replayed"?: true }`. Live frames carry the full scoreboard. Replay frames carry stored ball data and the client refreshes the scoreboard once after catch-up.
   - Connected ack after catch-up finishes: `{ "type": "connected", "matchId", "instanceId", "replayedCount", "lastSeq", "serverTime" }`
   - Async commentary patch: `{ "type": "commentary", "seq", "commentary", "source": "gemini" | "fallback" }`
   - Chat broadcast: `{ "type": "chat", "message": {...} }`
   - Leaderboard settlement: `{ "type": "leaderboard", "matchId", "leaderboard": [...], "settledOver"?: {...} }`
-  - Innings summary (`G2`): `{ "type": "innings_summary", "matchId", "summary": { headline, highlights: [3 items] } }`
+  - Innings summary (`G2`): `{ "type": "innings_summary", "matchId", "cycle", "summary": { headline, highlights: [3 items] } }`
   - Demo loop cycle reset (`seq` stays monotonic!): `{ "type": "match_reset", "matchId", "seq", "cycle", "resultText" }`
 - **Client → Server JSON Messages (optional):**
   - `{ "type": "ping" }` → `{ "type": "pong", "serverTime" }`
