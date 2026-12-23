@@ -80,7 +80,7 @@ export function ChatPanel({ matchId, messages, user, onRequireAuth }: ChatPanelP
       </div>
 
       {/* Messages */}
-      <div ref={messagesRef} className="flex-1 space-y-1.5 overflow-y-auto px-3.5 py-2.5 scroll-thin">
+      <div ref={messagesRef} role="log" aria-label="Fan messages" className="flex-1 space-y-1.5 overflow-y-auto px-3.5 py-2.5 scroll-thin">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center text-xs text-slate-500">
             <ShieldCheck className="h-6 w-6 mb-1.5 text-emerald-500/50" />
@@ -128,7 +128,7 @@ export function ChatPanel({ matchId, messages, user, onRequireAuth }: ChatPanelP
             onChange={(e) => setText(e.target.value)}
             maxLength={280}
             placeholder={user ? 'Say something (press C)…' : 'Sign in to chat…'}
-            id="chat-input"
+            id="chat-input" aria-label="Fan chat message"
             className="flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400/60 focus:outline-none"
           />
           <button

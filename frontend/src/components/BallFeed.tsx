@@ -17,7 +17,7 @@ function badgeClass(ball: BallEvent): string {
 }
 
 export function BallFeed({ balls, highlightedSeq }: BallFeedProps) {
-  const ordered = [...balls].reverse().slice(0, 45);
+  const ordered = [...balls].reverse();
 
   return (
     <div className="studio-panel flex flex-col rounded-2xl overflow-hidden lg:h-[710px]">
@@ -44,7 +44,7 @@ export function BallFeed({ balls, highlightedSeq }: BallFeedProps) {
                 initial={ball === ordered[0] ? { opacity: 0, y: -10 } : false}
                 animate={{ opacity: 1, y: 0 }}
                 key={`${ball.matchId}-${ball.seq}`}
-                id={`ball-seq-${ball.seq}`}
+                id={`ball-seq-${ball.seq}`} tabIndex={-1}
                 data-result={ball.isWicket ? 'wicket' : ball.isSix ? 'six' : ball.isBoundary ? 'four' : undefined}
                 className={`px-4 py-4 transition-colors ${
                   isHighlighted

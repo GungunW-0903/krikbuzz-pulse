@@ -1,7 +1,6 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ChartNoAxesCombined } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { useState } from 'react';
 import type { InningsCard, MatchScoreboard } from '../types';
 
 interface ChartsPanelProps {
@@ -159,7 +158,7 @@ export function ChartsPanel({ scoreboard, onJumpToSeq }: ChartsPanelProps) {
                 <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" /> 4/6</span>
               </span>
             </div>
-            <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[185px]" role="img" aria-label="Win probability momentum worm">
+            <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[185px]" role="group" aria-label="Win probability by delivery">
               <defs>
                 <linearGradient id={fillId} x2="0" y2="1">
                   <stop stopColor="#c0fa47" stopOpacity=".52" />
@@ -189,7 +188,12 @@ export function ChartsPanel({ scoreboard, onJumpToSeq }: ChartsPanelProps) {
                 const y = padY + ((100 - p.winProbTeamA) / 100) * innerH;
                 const isTP = scoreboard.turningPoint?.seq === p.seq;
                 return (
-                  <g key={p.seq} className="cursor-pointer" onClick={() => onJumpToSeq(p.seq)}>
+                  <g key={p.seq} role="button" tabIndex={0}
+                    aria-label={`Jump to delivery ${p.seq}, score ${p.runs} for ${p.wickets}`}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onJumpToSeq(p.seq); }
+                    }}
+                    className="cursor-pointer" onClick={() => onJumpToSeq(p.seq)}>
                     {isTP && <circle cx={x} cy={y} r="7.5" fill="none" stroke="#F59E0B" strokeWidth="1.6" />}
                     <circle cx={x} cy={y} r={p.isWicket ? 4 : 2.8} fill={p.isWicket ? '#EF4444' : '#F59E0B'} stroke="#0c1422" strokeWidth="1">
                       <title>{`#${p.seq} (${p.oversDisplay}): ${p.runs}/${p.wickets} · ${scoreboard.teamAShort} ${p.winProbTeamA}%`}</title>
@@ -211,7 +215,7 @@ export function ChartsPanel({ scoreboard, onJumpToSeq }: ChartsPanelProps) {
                 <span className="text-amber-300">■ 11+</span>
               </span>
             </div>
-            <div className="grid grid-cols-5 gap-3 items-end h-[175px] pt-3">
+            <div className="grid gap-2 items-end h-[175px] pt-3 overflow-x-auto" style={{ gridTemplateColumns: `repeat(${scoreboard.oversLimit}, minmax(32px, 1fr))` }}>
               {Array.from({ length: scoreboard.oversLimit }, (_, idx) => {
                 const ovNum = idx + 1;
                 const row = overs.find((o) => o.over === ovNum);

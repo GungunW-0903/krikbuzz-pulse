@@ -34,6 +34,7 @@ export function PredictionsPanel({
   const targetInnings =
     scoreboard.status === 'innings_break' && scoreboard.currentInnings === 1 ? 2 : scoreboard.currentInnings;
   const targetOver = scoreboard.nextPredictableOver;
+  const remaining = Math.max(0, scoreboard.startedOver * 6 - scoreboard.legalBalls);
   const existingForTarget =
     targetOver !== null
       ? myPredictions.find((p) => p.innings === targetInnings && p.over === targetOver)
@@ -83,7 +84,7 @@ export function PredictionsPanel({
             }`}
           >
             <Trophy className="h-3 w-3" />
-            Board
+            Leaderboard
             {leaderboard.length > 0 && (
               <span className="font-mono-num text-[9px] opacity-80">({leaderboard.length})</span>
             )}
@@ -111,6 +112,13 @@ export function PredictionsPanel({
               <strong className="text-amber-300">3 pts</strong> adjacent
             </p>
 
+            {targetOver !== null && !existingForTarget && (
+              <div className="pick-window">
+                <div aria-hidden="true">{Array.from({length: 6}, (_, i) =>
+                  <i key={i} className={i < remaining ? 'open-ball' : ''} />)}</div>
+                <strong>{remaining ? `${remaining} legal ball${remaining === 1 ? '' : 's'} left to pick` : 'Locks on next delivery'}</strong>
+              </div>
+            )}
             {existingForTarget ? (
               <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 text-xs">
                 <span className="flex items-center gap-1.5 text-emerald-200">

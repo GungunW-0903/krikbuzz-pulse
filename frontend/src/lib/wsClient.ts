@@ -29,6 +29,7 @@ export class PulseWsClient {
   constructor(private readonly opts: WsClientOptions) {}
 
   connect(): void {
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
     this.closedManually = false;
     this.clearTimers();
     this.opts.onStateChange(this.attempt === 0 ? 'connecting' : 'reconnecting');
@@ -41,6 +42,7 @@ export class PulseWsClient {
       this.ws = ws;
 
       ws.onopen = () => {
+        if (ws !== this.ws) return;
         this.attempt = 0;
         this.opts.onStateChange('live');
         this.pingTimer = window.setInterval(() => {
@@ -51,6 +53,7 @@ export class PulseWsClient {
       };
 
       ws.onmessage = (ev) => {
+        if (ws !== this.ws) return;
         try {
           const parsed = JSON.parse(String(ev.data)) as Record<string, unknown>;
           this.opts.onMessage(parsed);
@@ -64,6 +67,8 @@ export class PulseWsClient {
       };
 
       ws.onclose = () => {
+        if (ws !== this.ws) return;
+        this.ws = null;
         this.clearPing();
         if (this.closedManually) {
           this.opts.onStateChange('offline');

@@ -52,7 +52,7 @@ function mergeBallsBySeq(existing: BallEvent[], incoming: BallEvent[]): BallEven
   }
   return Array.from(map.values())
     .sort((a, b) => a.seq - b.seq)
-    .slice(-150);
+    .slice(-300);
 }
 
 export function App() {
@@ -70,6 +70,13 @@ export function App() {
   const [instanceId, setInstanceId] = useState('api-1');
   const [lastE2eMs, setLastE2eMs] = useState<number | null>(null);
 
+  const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 1024px)').matches);
+  useEffect(() => {
+    const query = matchMedia('(min-width: 1024px)');
+    const update = () => setDesktop(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const [mobileTab, setMobileTab] = useState<MobileTab>('feed');
   const [authOpen, setAuthOpen] = useState(false);
   const [engineOpen, setEngineOpen] = useState(false);
@@ -104,38 +111,45 @@ export function App() {
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3600);
   }, []);
 
+  const [ready, setReady] = useState(false);
+  const [recovery, setRecovery] = useState<number | null>(null);
+  useEffect(() => {
+    if (!scoreboard || offlineBanner) return;
+    void saveOfflineSnapshot({
+      matchId: MATCH_ID, scoreboard, balls,
+      lastSeq: Math.min(scoreboard.lastSeq, lastSeqRef.current),
+      savedAt: new Date().toISOString(),
+    });
+  }, [scoreboard, balls, offlineBanner]);
+
   const hydrateMatch = useCallback(async () => {
     try {
-      const [matchRes, ballsRes, chatRes, lbRes] = await Promise.all([
-        api.getMatch(MATCH_ID),
-        api.getBallsSince(MATCH_ID, 0),
+      const matchRes = await api.getMatch(MATCH_ID);
+      const [ballsRes, chatRes, lbRes] = await Promise.all([
+        api.getBallsSince(MATCH_ID, matchRes.match.cycleStartSeq),
         api.getChat(MATCH_ID),
         api.getLeaderboard(MATCH_ID),
       ]);
-      setScoreboard(matchRes.match);
-      setBalls(ballsRes.balls);
+      setScoreboard(prev => prev && prev.lastSeq > matchRes.match.lastSeq ? prev : matchRes.match);
+      setBalls(prev => mergeBallsBySeq(prev.filter(ball => ball.cycle >= matchRes.match.cycle), ballsRes.balls));
       setChatMessages(chatRes.messages);
       setLeaderboard(lbRes.leaderboard);
-      lastSeqRef.current = Math.max(matchRes.match.lastSeq, ballsRes.lastSeq ?? 0);
+      // Resume at the snapshot boundary. Any balls fetched concurrently are deduplicated.
+      lastSeqRef.current = Math.max(lastSeqRef.current, matchRes.match.lastSeq);
       setError(null);
       setOfflineBanner(false);
-      void saveOfflineSnapshot({
-        matchId: MATCH_ID,
-        scoreboard: matchRes.match,
-        balls: ballsRes.balls,
-        lastSeq: lastSeqRef.current,
-        savedAt: new Date().toISOString(),
-      });
+      setReady(true);
     } catch {
       // Offline PWA fallback: hydrate immediately from IndexedDB!
       const cached = await loadOfflineSnapshot(MATCH_ID);
-      if (cached) {
+      if (cached && cached.lastSeq >= lastSeqRef.current) {
         setScoreboard(cached.scoreboard);
         setBalls(cached.balls);
         lastSeqRef.current = cached.lastSeq;
+        setReady(true);
         setOfflineBanner(true);
         setError(null);
-      } else {
+      } else if (!lastSeqRef.current) {
         setError('Unable to connect to the live cricket backend. Make sure the API is running and retry.');
       }
     } finally {
@@ -149,7 +163,9 @@ export function App() {
     api
       .me()
       .then((res) => setUser(res.user))
-      .catch(() => setStoredToken(null));
+      .catch(error => {
+        if (error.status === 401) setStoredToken(null);
+      });
   }, []);
 
   // Load user's predictions whenever auth changes
@@ -162,7 +178,7 @@ export function App() {
       .getMyPredictions(MATCH_ID)
       .then((res) => setMyPredictions(res.predictions))
       .catch(() => {});
-  }, [user]);
+  }, [user, scoreboard?.cycle, wsState]);
 
   // Initial load
   useEffect(() => {
@@ -174,8 +190,8 @@ export function App() {
     const onOnline = () => {
       setOfflineBanner(false);
       showToast('Back online — syncing missed balls...');
-      void hydrateMatch();
-      wsClientRef.current?.connect();
+      if (wsClientRef.current) wsClientRef.current.connect();
+      else void hydrateMatch();
     };
     const onOffline = () => setOfflineBanner(true);
     window.addEventListener('online', onOnline);
@@ -193,8 +209,11 @@ export function App() {
 
       if (type === 'connected') {
         if (typeof msg.instanceId === 'string') setInstanceId(msg.instanceId);
-        if (typeof msg.lastSeq === 'number') {
-          lastSeqRef.current = Math.max(lastSeqRef.current, msg.lastSeq);
+        setOfflineBanner(false);
+        const recovered = Number(msg.replayedCount ?? 0);
+        if (recovered > 0) {
+          setRecovery(recovered);
+          void hydrateMatch();
         }
 
         // Complete 8s Chaos Replay Lab proof report!
@@ -282,23 +301,18 @@ export function App() {
           }
         }
 
-        // Refresh full scoreboard snapshot cleanly (keeps batters/bowlers/charts 100% accurate)
-        api
-          .getMatch(MATCH_ID)
-          .then((res) => {
-            setScoreboard(res.match);
-            setBalls((curr) => {
-              void saveOfflineSnapshot({
-                matchId: MATCH_ID,
-                scoreboard: res.match,
-                balls: curr,
-                lastSeq: lastSeqRef.current,
-                savedAt: new Date().toISOString(),
-              });
-              return curr;
-            });
-          })
-          .catch(() => {});
+        // Replays refresh once at the connected acknowledgement, never per ball.
+        if (!replayed) {
+          const snapshot = msg.scoreboard as MatchScoreboard | undefined;
+          if (snapshot?.inningsCards && snapshot.lastSeq === ball.seq) {
+            setScoreboard(prev => prev && prev.lastSeq > snapshot.lastSeq ? prev : snapshot);
+          } else {
+            // Support earlier servers which send only a partial scoreboard.
+            void api.getMatch(MATCH_ID).then(({ match }) =>
+              setScoreboard(prev => prev && prev.lastSeq > match.lastSeq ? prev : match)
+            ).catch(() => {});
+          }
+        }
         return;
       }
 
@@ -332,7 +346,7 @@ export function App() {
       if (type === 'innings_summary') {
         const summary = msg.summary as InningsSummaryDTO;
         setScoreboard((prev) => {
-          if (!prev) return prev;
+          if (!prev || (msg.cycle !== undefined && prev.cycle !== msg.cycle)) return prev;
           const filtered = prev.summaries.filter((s) => s.innings !== summary.innings);
           return { ...prev, summaries: [...filtered, summary].sort((a, b) => a.innings - b.innings) };
         });
@@ -340,8 +354,10 @@ export function App() {
       }
 
       if (type === 'match_reset') {
-        showToast(`New match cycle #${msg.cycle} started — seq stays monotonic!`);
-        void hydrateMatch();
+        showToast(`New match · Cycle #${msg.cycle}`);
+        setMyPredictions([]);
+        setLeaderboard([]);
+        setBalls([]);
       }
     },
     [hydrateMatch, showToast, user]
@@ -349,6 +365,7 @@ export function App() {
 
   // Connect native WebSocket client once mounted
   useEffect(() => {
+    if (!ready) return;
     const client = new PulseWsClient({
       matchId: MATCH_ID,
       getSinceSeq: () => lastSeqRef.current,
@@ -361,7 +378,13 @@ export function App() {
       client.disconnect();
       wsClientRef.current = null;
     };
-  }, [handleWsMessage]);
+  }, [handleWsMessage, ready]);
+
+  useEffect(() => {
+    if (!recovery) return;
+    const timer = setTimeout(() => setRecovery(null), 5500);
+    return () => clearTimeout(timer);
+  }, [recovery]);
 
   // Clear flash banner after wipe animation completes
   useEffect(() => {
@@ -381,7 +404,7 @@ export function App() {
         setAuthOpen(false);
         return;
       }
-      if (inInput) return;
+      if (inInput || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('[aria-modal="true"]')) return;
 
       if (e.key === '/') {
         e.preventDefault();
@@ -404,7 +427,9 @@ export function App() {
     setMobileTab('feed');
     setHighlightedSeq(seq);
     setTimeout(() => {
-      document.getElementById(`ball-seq-${seq}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const article = document.getElementById(`ball-seq-${seq}`);
+      article?.focus({ preventScroll: true });
+      article?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
     }, 80);
     setTimeout(() => setHighlightedSeq((cur) => (cur === seq ? null : cur)), 4000);
   }, []);
@@ -475,7 +500,7 @@ export function App() {
     showToast('Signed out.');
   }, [showToast]);
 
-  const lastBall = balls.length > 0 ? balls[balls.length - 1] : null;
+
 
   return (
     <div className="min-h-screen flex flex-col pb-20 lg:pb-8">
@@ -500,8 +525,14 @@ export function App() {
         </div>
       )}
 
+      {recovery && !offlineBanner && (
+        <motion.div role="status" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
+          className="fixed left-1/2 -translate-x-1/2 bottom-20 z-40 flex gap-2 items-center bg-emerald-400 text-slate-950 py-2 px-4 rounded-full text-xs font-bold shadow-lg whitespace-nowrap">
+          <Radio size={16} /> Back live · {recovery} {recovery === 1 ? 'ball' : 'balls'} recovered
+        </motion.div>
+      )}
       {toast && (
-        <div className="fixed bottom-20 lg:bottom-5 right-4 z-40 rounded-xl border border-emerald-400/35 bg-[#0A1322]/95 px-4 py-2.5 text-xs font-medium text-emerald-100 shadow-2xl backdrop-blur-xl animate-pop-in">
+        <div role="status" className="fixed bottom-20 lg:bottom-5 right-4 z-40 rounded-xl border border-emerald-400/35 bg-[#0A1322]/95 px-4 py-2.5 text-xs font-medium text-emerald-100 shadow-2xl backdrop-blur-xl animate-pop-in">
           {toast}
         </div>
       )}
@@ -517,7 +548,7 @@ export function App() {
             </div>
           </div>
         ) : error ? (
-          <div className="connection glass-panel rounded-2xl">
+          <div role="alert" className="connection glass-panel rounded-2xl">
             <Stadium />
             <h1>Match centre offline</h1>
             <p className="text-sm text-red-300 font-medium">{error}</p>
@@ -537,7 +568,7 @@ export function App() {
             <>
               <ScoreboardHero
                 scoreboard={scoreboard}
-                lastBall={lastBall}
+                balls={balls}
                 flashEvent={flashEvent}
                 isAdmin={user?.role === 'admin'}
                 simBusy={simBusy}
@@ -548,6 +579,7 @@ export function App() {
               <InningsSummaryBanner summaries={scoreboard.summaries} />
 
               {/* Desktop Symmetrical 3-Column Studio Control Room Grid */}
+              {desktop ? (
               <div className="console hidden lg:grid lg:grid-cols-[1.08fr_1.15fr_0.95fr] gap-4 items-stretch">
                 {/* Left Column: Live Ball-by-Ball Feed */}
                 <BallFeed balls={balls} highlightedSeq={highlightedSeq} />
@@ -579,7 +611,7 @@ export function App() {
                 </div>
               </div>
 
-              {/* Mobile-First Tabbed View */}
+              ) : (
               <motion.div key={mobileTab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="lg:hidden">
                 {mobileTab === 'feed' && <BallFeed balls={balls} highlightedSeq={highlightedSeq} />}
                 {mobileTab === 'charts' && <ChartsPanel scoreboard={scoreboard} onJumpToSeq={handleJumpToSeq} />}
@@ -603,6 +635,7 @@ export function App() {
                 )}
                 {mobileTab === 'ask' && <AskPanel matchId={MATCH_ID} onJumpToSeq={handleJumpToSeq} />}
               </motion.div>
+              )}
             </>
           )
         )}

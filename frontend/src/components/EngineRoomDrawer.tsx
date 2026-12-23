@@ -1,5 +1,5 @@
 import { Activity, CheckCircle2, Cpu, Database, FlaskConical, RefreshCw, Shield, X, Zap } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import type { ChaosReplayReport, TelemetrySnapshot } from '../types';
 
@@ -44,10 +44,17 @@ export function EngineRoomDrawer({
     return () => clearInterval(t);
   }, [open, matchId]);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, [open]);
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Engine Room Observability Drawer">
+    <dialog ref={dialog} onCancel={onClose} className="engine-drawer" aria-label="Engine Room">
       <div className="relative flex h-full w-full max-w-md flex-col border-l border-white/12 bg-[#070D18] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
@@ -58,7 +65,7 @@ export function EngineRoomDrawer({
                 Engine Room
               </h2>
               <p className="text-[10px] font-mono-num text-slate-400">
-                Live production proofs · Press Esc to close
+                Live match telemetry · Press Esc to close
               </p>
             </div>
           </div>
@@ -254,6 +261,6 @@ export function EngineRoomDrawer({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -5,7 +5,7 @@ import type { BallEvent, MatchScoreboard } from '../types';
 
 interface ScoreboardHeroProps {
   scoreboard: MatchScoreboard;
-  lastBall: BallEvent | null;
+  balls: BallEvent[];
   flashEvent: { id: number; kind: 'four' | 'six' | 'wicket'; label: string; sub: string } | null;
   isAdmin: boolean;
   simBusy: boolean;
@@ -24,6 +24,7 @@ function pillColor(label: string): string {
 
 export function ScoreboardHero({
   scoreboard,
+  balls,
   flashEvent,
   isAdmin,
   simBusy,
@@ -33,6 +34,10 @@ export function ScoreboardHero({
   const isTeamABatting = scoreboard.battingTeam === scoreboard.teamA;
   const probA = Math.round(scoreboard.winProbTeamA);
   const probB = 100 - probA;
+  const recent = balls.filter(ball => ball.cycle === scoreboard.cycle &&
+    ball.innings === scoreboard.currentInnings && ball.seq <= scoreboard.lastSeq).slice(-10);
+  const currentOver = scoreboard.inningsCards.find(card => card.innings === scoreboard.currentInnings)
+    ?.overs.find(over => over.over === scoreboard.startedOver);
 
   return (
     <section
@@ -124,7 +129,7 @@ export function ScoreboardHero({
                 <span>
                   CRR <strong className="font-mono-num text-slate-100">{scoreboard.runRate.toFixed(2)}</strong>
                 </span>
-                {scoreboard.requiredRunRate !== null && (
+                {scoreboard.currentInnings === 2 && scoreboard.requiredRunRate !== null && (
                   <>
                     <span className="text-slate-600">·</span>
                     <span>
@@ -139,8 +144,10 @@ export function ScoreboardHero({
           <div className="mt-2 text-sm text-slate-200">
             {scoreboard.resultText ? (
               <span className="font-semibold text-amber-300">
-                {scoreboard.resultText} — next cycle begins shortly (monotonic seq preserved)
+                {scoreboard.resultText} · Next match starting soon
               </span>
+            ) : scoreboard.status === 'innings_break' ? (
+              <strong className="text-amber-300">{scoreboard.bowlingTeam} need {scoreboard.target} to win</strong>
             ) : scoreboard.target !== null && scoreboard.runsNeeded !== null ? (
               <>
                 Target <strong className="font-mono-num text-white">{scoreboard.target}</strong>
@@ -150,7 +157,7 @@ export function ScoreboardHero({
               </>
             ) : (
               <span>
-                {scoreboard.battingTeam} batting first vs {scoreboard.bowlingTeam}
+                {scoreboard.battingTeam} batting first · <strong>{scoreboard.ballsRemaining}</strong> balls left
               </span>
             )}
           </div>
@@ -205,24 +212,25 @@ export function ScoreboardHero({
       </div>
       <div className="score-base">
         <div className="recent min-w-0">
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1 px-1 scroll-thin">
-            <span className="shrink-0 text-[10px] font-bold uppercase tracking-widest text-slate-500 mr-1.5">
-              Recent
+          <div className="delivery-strip scroll-thin" role="group" aria-label="Recent deliveries, select a ball for commentary">
+            <span className="over-caption">Over {scoreboard.startedOver || 1}
+              <strong>{currentOver?.runs ?? 0} {currentOver?.runs === 1 ? 'run' : 'runs'}</strong>
             </span>
-            {scoreboard.recentLabels.length === 0 ? (
-              <span className="text-xs text-slate-500">Waiting for first ball…</span>
-            ) : (
-              scoreboard.recentLabels.slice(-10).map((lbl, idx, arr) => (
-                <span
-                  key={scoreboard.lastSeq - arr.length + idx}
-                  className={`flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1.5 font-mono-num text-[11px] font-bold ${pillColor(
-                    lbl
-                  )} ${idx === arr.length - 1 ? 'ring-2 ring-white/40 animate-pop-in' : ''}`}
-                >
-                  {lbl}
+            {recent.length === 0 && <span className="text-xs text-slate-400">Waiting for the first ball…</span>}
+            {recent.map((ball, i) => (
+              <motion.button type="button" key={ball.seq}
+                aria-label={`Delivery ${ball.seq}, over ${ball.oversDisplay}, ${ball.isWicket ? 'wicket' : ball.label + ' runs'}. Go to commentary`}
+                title={`${ball.oversDisplay} · ${ball.bowler} to ${ball.striker} · ${ball.label}`}
+                onClick={() => onJumpToSeq(ball.seq)}
+                initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }}
+                className={ball.over === scoreboard.startedOver ? 'this-over' : ''}>
+                <i style={{ height: ball.isWicket ? 17 : 3 + Math.min(ball.totalRuns, 7) * 2 }}
+                  className={pillColor(ball.label)} />
+                <span className={pillColor(ball.label) + (i === recent.length - 1 ? ' ring-2 ring-white/60' : '')}>
+                  {ball.label}
                 </span>
-              ))
-            )}
+              </motion.button>
+            ))}
           </div>
 
           {scoreboard.turningPoint && (

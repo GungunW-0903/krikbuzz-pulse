@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { api, ApiError, setStoredToken } from '../lib/api';
 import type { PublicUser } from '../types';
 
@@ -17,6 +17,13 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, [open]);
   if (!open) return null;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -39,7 +46,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Sign in or sign up">
+    <dialog ref={dialog} onCancel={onClose} aria-label="Sign in or sign up" className="auth-dialog">
       <div className="glass-panel relative w-full max-w-sm rounded-2xl p-5">
         <button
           type="button"
@@ -79,9 +86,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           {mode === 'signup' && (
             <div>
-              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Display Name</label>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1" htmlFor="fan-name">Display Name</label>
               <input
-                type="text"
+                type="text" id="fan-name" autoComplete="name"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -91,9 +98,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             </div>
           )}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Email</label>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1" htmlFor="fan-email">Email</label>
             <input
-              type="email"
+              type="email" id="fan-email" autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -102,9 +109,9 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-300 mb-1">Password</label>
+            <label className="block text-[11px] font-semibold text-slate-300 mb-1" htmlFor="fan-password">Password</label>
             <input
-              type="password"
+              type="password" id="fan-password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
               minLength={6}
               value={password}
@@ -129,6 +136,6 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           </button>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -155,7 +155,7 @@ export function AskPanel({ matchId, onJumpToSeq }: AskPanelProps) {
           className="flex gap-1.5"
         >
           <input
-            id="ask-input"
+            id="ask-input" aria-label="Ask a match question"
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
@@ -192,7 +192,7 @@ export function AskPanel({ matchId, onJumpToSeq }: AskPanelProps) {
         )}
 
         {/* Answer Feed */}
-        <div className="flex-1 min-h-[100px] space-y-2 overflow-y-auto pr-1 scroll-thin">
+        <div aria-live="polite" className="flex-1 min-h-[100px] space-y-2 overflow-y-auto pr-1 scroll-thin">
           {history.length === 0 ? (
             <p className="text-[11px] text-slate-500 pt-2">
               Tap a quick prompt or use the mic to query verified match data — out-of-scope questions are refused honestly.
@@ -221,7 +221,7 @@ export function AskPanel({ matchId, onJumpToSeq }: AskPanelProps) {
                   )}
                   {item.response.citations.map((seq) => (
                     <button
-                      key={seq}
+                      key={seq} aria-label={`Jump to delivery ${seq}`}
                       type="button"
                       onClick={() => onJumpToSeq(seq)}
                       className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-sky-300 hover:bg-sky-500/30 transition"
