@@ -68,10 +68,16 @@ function updateActiveClientCount(): void {
   telemetry.activeWsClients = total;
 }
 
+const MAX_BUFFERED_BYTES = 1_048_576; // 1 MB slow-consumer guard
+
 function safeSend(ws: WebSocket, serialized: string): void {
-  if (ws.readyState === WebSocket.OPEN) {
-    ws.send(serialized);
+  if (ws.readyState !== WebSocket.OPEN) return;
+  if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+    // Drop non-blocking frame instead of letting a stalled mobile socket exhaust Node heap.
+    // The client recovers cleanly via `?since=<lastSeq>` replay on reconnect.
+    return;
   }
+  ws.send(serialized);
 }
 
 export async function broadcastMatchEvent(matchId: string, event: ServerWsMessage): Promise<void> {
