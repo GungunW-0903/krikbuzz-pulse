@@ -162,7 +162,7 @@ User Question
 
 ---
 
-## Judge walkthrough
+## Walkthrough
 
 1. Open the match centre at http://localhost:5173 after running `docker compose up --build`. Select a recent delivery or a win probability marker to focus its commentary.
 2. Press **E** to open Engine Room. Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates. The client stores its last received sequence. The hub joins the room first, reads Postgres in batches through a fixed sequence, then drains newer buffered balls in order.
