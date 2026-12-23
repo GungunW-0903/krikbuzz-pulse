@@ -1,0 +1,224 @@
+button:enabled { cursor: pointer }
+button:focus-visible { outline: 2px solid #c0fa47; outline-offset: -2px }
+.masthead { background: #0d0e18ee }
+.masthead > div { min-height: 74px }
+.masthead button { min-height: 36px; border-radius: 10px }
+.masthead .sign-in { padding-inline: 21px }
+.brand-mark { width: 44px }
+.wordmark { font-size: 28px; line-height: 1; font-style: italic; letter-spacing: .01em }
+main, .masthead > div { padding-inline: clamp(12px, 3vw, 44px) }
+main { padding-top: 22px }
+.scoreboard, .connection { isolation: isolate; background: #101229 }
+.stadium {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 50px;
+  background: linear-gradient(90deg,#101229 4%,#101229f5 19%,transparent 43% 56%,#101229e8 80%,#101229),
+    url(/ground.svg) center 62% / auto 116% no-repeat;
+  pointer-events: none;
+}
+.stadium::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0c0e23a6, transparent 38% 78%, #101229b0);
+}
+.delivery { position: absolute; width: clamp(105px,11vw,158px); left: 50%; top: 54%; translate: -50% -50%; z-index: 1 }
+.delivery img { filter: drop-shadow(0 16px 12px #05031d99) }
+.impact { position: absolute; inset: 0; border-radius: 50%; border: 2px solid currentColor }
+.match-info { min-height: 48px; padding-inline: 24px; color: #e4e7ff }
+.match-info .text-slate-400 { color: #c9cde1 }
+.match-state { background: #ff405e; border-radius: 6px; padding: 4px 9px; color: white; font-size: 10px }
+.score-body { display: flex; justify-content: space-between; align-items: center; padding: 18px 26px 23px }
+.score { width: 41%; text-shadow: 0 1px 6px #08091a }
+.fixture { display: flex; gap: 10px; align-items: center; font: 700 25px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .025em }
+.fixture small { font: 800 12px var(--font-sans); color: #a3a8c5; margin: 0 4px }
+.fixture span { width: 30px; height: 20px; border-radius: 4px; box-shadow: 0 0 0 1px #ffffff26 }
+.india { background: radial-gradient(circle,#293685 13%, transparent 15%), linear-gradient(#ff9634 33%,white 33% 67%,#16a24a 67%) }
+.australia { background: url(/aus.svg) center/cover }
+.score h1 { font-size: clamp(72px,7vw,98px); letter-spacing: -.035em; margin-block: 2px 6px }
+.slash { color: #c0fa47; margin-inline: .035em; font-weight: 700 }
+.score .text-base { font-size: 21px; font-weight: 800 }
+.score .text-slate-500 { color: #c3c6dd }
+.score .text-slate-400 { color: #bdc3d9; font-size: 12px }
+.players {
+  width: 32%; max-width: 410px; padding: 16px 18px; display: grid;
+  grid-template-columns: 1.45fr 1fr; gap: 16px;
+  background: #101123bd; border: 1px solid #ffffff24; border-radius: 14px;
+  backdrop-filter: blur(12px); font-size: 13px;
+}
+.players > div { min-width: 0 }
+.players > div > div:first-child, .caption, .recent > div > span:first-child {
+  color: #afb4cf; font-size: 10px; letter-spacing: .13em; text-transform: uppercase; font-weight: 800;
+}
+.players > div > div:first-child { margin-bottom: 13px }
+.players > div:first-child > div + div { margin-top: 12px }
+.players strong { font-size: 16px }
+.score-base { display: flex; align-items: center; gap: 20px; background: #171927; padding: 11px 22px; border-top: 1px solid #ffffff12 }
+.recent, .probability { display: flex; align-items: center; gap: 14px }
+.recent { flex: 1 }
+.turn { flex: 1; min-width: 0; max-width: 310px }
+.probability { width: 35%; padding-left: 20px; border-left: 1px solid #ffffff24 }
+.probability strong { font-size: 14px }
+.console > *, .console .studio-panel { min-width: 0 }
+.studio-panel > div:first-child.border-b { min-height: 56px; padding: 12px 18px; background: #191b29; gap: 8px; flex-wrap: wrap }
+.studio-panel h2 { display: flex; align-items: center; gap: 9px; font-size: 20px; letter-spacing: .025em }
+.studio-panel h2 svg { color: #c0fa47 }
+.analytics h2 svg { color: #b29aff }
+.analytics > div:first-child > div, .picks > div:first-child > div { padding: 3px; font-weight: 800 }
+.analytics > div:first-child button, .picks > div:first-child button { padding-block: 6px }
+.picks .grid button { padding-block: 16px }
+.picks .grid button:first-child { color: #82d4ff; background-color: #53adff0e }
+.picks .grid button:nth-child(2) { color: #c0fa47; background-color: #c0fa470d }
+.picks .grid button:last-child { color: #ffd16d; background-color: #ffae350e }
+.picks .grid button:hover { border-color: currentColor }
+.picks .grid .font-display { color: inherit; font-size: 27px }
+.picks .grid button div + div { font-size: 11px }
+article p { font-size: 13px; line-height: 1.6 }
+article .font-semibold.truncate { font-size: 14px }
+article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-gradient(90deg,#c0fa470c,transparent) }
+.connection { position: relative; overflow: hidden; padding: 72px 6%; min-height: 340px }
+.connection .stadium { inset: 0; background-position: 80% center; background-size: cover }
+.connection .delivery { left: 70% }
+.connection h1 { font: 800 clamp(42px,5vw,72px)/1 var(--font-display); text-transform: uppercase }
+.connection p { max-width: 370px; margin: 18px 0 24px; color: #dde0f1 }
+.connection button { padding: 13px 24px }
+@media (max-width: 1199px) {
+  .players { width: 37%; padding: 14px 12px; gap: 10px }
+  .score-body { padding-inline: 18px }
+  .probability { width: 32%; flex-wrap: wrap; gap: 3px }
+  .caption { width: 100% }
+  .recent { flex-wrap: wrap; gap: 4px }
+  .turn { flex-basis: 100% }
+}
+@media (max-width: 900px) {
+  .stadium { background-position: center, 14% center; background-size: cover, auto 100% }
+  .delivery { left: 71%; top: 33%; width: 116px }
+  .score-body { display: block; padding: 14px 16px }
+  .score { width: 58% }
+  .players { width: 100%; max-width: none; margin-top: 18px }
+  .score-base { display: block; padding: 10px 14px }
+  .probability { width: 100%; border: 0; padding: 8px 0 0; gap: 10px }
+  .caption { width: auto }
+  .match-info { padding-inline: 14px }
+  .recent > div { max-width: 100% }
+  .connection .delivery { top: 48%; left: 82% }
+}
+@media (max-width: 639px) {
+  .masthead > div { min-height: 60px; flex-wrap: wrap }
+  .masthead .sign-in { padding-inline: 10px }
+  .masthead button { min-height: 32px }
+  .wordmark { font-size: 20px; white-space: nowrap }
+  .brand-mark { width: 28px }
+  .masthead > div > div:first-child { gap: 4px }
+  .masthead [aria-live] { font-size: 9px; padding: 5px; gap: 3px }
+  main { padding-top: 12px }
+  .score { width: 100% }
+  .score-body { padding-top: 8px }
+  .score h1 { font-size: 61px }
+  .score .text-base { font-size: 16px }
+  .score .text-slate-400 { font-size: 10px; gap: 4px }
+  .score .text-sm { font-size: 12px }
+  .fixture { font-size: 18px; gap: 6px }
+  .fixture span { width: 22px; height: 15px }
+  .match-info { gap: 4px; font-size: 10px }
+  .match-info [role=status] { position: absolute; max-width: calc(100% - 24px); right: 12px; bottom: 4px; font-size: 9px }
+  .match-info { position: relative }
+  .match-info:has([role=status]) { padding-bottom: 26px; padding-top: 8px }
+  .stadium { background: linear-gradient(90deg,#101229 7%,#101229e6 42%,transparent 82%),url(/ground.svg) 62% top / auto 255px no-repeat }
+  .delivery { left: 86%; top: 102px; width: 20% }
+  .players { font-size: 12px; margin-top: 12px; padding-block: 10px }
+  .players > div > div:first-child { margin-bottom: 6px }
+  .players > div:first-child > div + div { margin-top: 7px }
+  .recent > div { gap: 4px }
+  .scoreboard:has([role=status]) .delivery { top: 119px }
+  .recent > div > span:not(:first-child) { min-width: 22px; height: 22px; font-size: 10px }
+  .connection { padding: 200px 20px 32px; text-align: center }
+  .connection .delivery { top: 94px; left: 50%; width: 110px }
+  .connection .stadium { background: linear-gradient(transparent 20%,#101229 48%),url(/ground.svg) center top / auto 260px no-repeat }
+  .connection p { margin-inline: auto }
+  nav { padding-bottom: env(safe-area-inset-bottom) }
+}
+@media (max-width: 430px) {
+  .masthead > div { justify-content: center }
+  .masthead > div > div:last-child { flex: 1; justify-content: flex-end }
+  .masthead [aria-live]:has(.uppercase) { position: absolute; bottom: 5px; left: 12px; font-size: 8px; padding: 0; border: none; background: transparent }
+  .masthead:has([aria-live] .uppercase) > div > div:first-child { padding-bottom: 12px }
+  .players .truncate { white-space: normal; line-height: 1.2 }
+  .recent > div { flex-wrap: wrap }
+}
+@media (max-width: 375px) {
+  .score h1 { font-size: 49px }
+  .score .flex.items-center.gap-4 { gap: 7px }
+  .delivery { width: 16%; left: 89% }
+  .wordmark { font-size: 17px }
+  .brand-mark { width: 22px }
+}
+
+/* The orbit and event artwork stay inside the decorative stadium layer. */
+.orbit { position: absolute; width: 210%; max-width: none; left: -55%; top: -8%; rotate: -18deg }
+.comet { filter: drop-shadow(0 0 5px #c2ff38); animation: orbit 5s linear infinite }
+@keyframes orbit { to { stroke-dashoffset: -100 } }
+.beams { position: absolute; inset: 0; overflow: hidden; mask-image: linear-gradient(transparent 5%,black 40%,transparent 90%) }
+.beams i {
+  position: absolute; height: 95%; width: 22%; bottom: 3%; left: 39%;
+  background: linear-gradient(transparent, #aa9bff6b);
+  clip-path: polygon(0 0,100% 0,52% 100%,48% 100%);
+  transform-origin: center bottom; animation: sweep 9s ease-in-out infinite alternate;
+}
+.beams i + i { animation-direction: alternate-reverse }
+@keyframes sweep { from { transform: rotate(-43deg) } to { transform: rotate(43deg) } }
+.celebration { position: absolute; inset: 0; display: grid; place-items: center; container-type: inline-size }
+.celebration b {
+  font: italic 800 76cqw/.95 var(--font-display);
+  letter-spacing: -.045em; text-shadow: 0 .055em #221641, 0 .09em .18em #101229;
+  -webkit-text-stroke: .01em #fff9; rotate: -9deg;
+  position: absolute;
+}
+.spark-axis { position: absolute; height: 100%; width: 2%; display: grid; place-items: center }
+.spark-axis i { background: currentColor; height: 17%; width: 100%; border-radius: 100% }
+.scoreboard[data-highlight] { border-color: var(--moment); box-shadow: 0 0 32px -14px var(--moment) }
+[data-highlight=four], article[data-result=four] { --moment: #c0fa47 }
+[data-highlight=six], article[data-result=six] { --moment: #ffbf38 }
+[data-highlight=wicket], article[data-result=wicket] { --moment: #ff5069 }
+.event-line { min-width: 0; max-width: 52% }
+.event-line [role=status] { line-height: 1.35; text-transform: none }
+.event-line > span:last-child { white-space: nowrap }
+.signal { display: inline-flex; gap: 2px; align-items: center; height: 12px }
+.signal i { width: 2px; height: 45%; background: #c0fa47; border-radius: 2px }
+.signal i:nth-child(2n) { height: 80%; animation-delay: -.35s }
+.signal i:nth-child(3) { height: 100%; animation-delay: -.55s }
+.transmitting i { animation: transmit .7s ease-in-out infinite alternate }
+@keyframes transmit { to { transform: scaleY(.25) } }
+.console .studio-panel {
+  transition: border-color .24s;
+  background: linear-gradient(135deg, #1c1d31, transparent 45%), #131521;
+}
+.console .studio-panel:hover { border-color: #494967 }
+.console > * { animation: reveal .52s cubic-bezier(.2,.7,.25,1) backwards }
+.console > :nth-child(2) { animation-delay: .09s }
+.console > :nth-child(3) { animation-delay: .18s }
+@keyframes reveal { from { opacity: 0; transform: translateY(14px) } }
+article[data-result] { background-image: linear-gradient(105deg, color-mix(in srgb, var(--moment) 8%, transparent),transparent 55%) }
+article:first-child { box-shadow: inset 3px 0 var(--moment, #c0fa47) }
+.analytics svg[role=img] { background: linear-gradient(180deg,#9080ff09,transparent); border-radius: 12px }
+.analytics polyline { filter: drop-shadow(0 1px 4px #c0fa4766) }
+.worm-pulse { animation: transmit-dot 1.7s ease-out infinite; transform-origin: center; transform-box: fill-box }
+@keyframes transmit-dot { from { transform: scale(.5); opacity: .8 } to { transform: scale(1.6); opacity: 0 } }
+.picks .grid button { position: relative; overflow: hidden }
+.picks .grid button::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(-55deg,transparent 0 5px,currentColor 5px 7px);
+  mask-image: linear-gradient(225deg,#0006,transparent 40%);
+}
+.picks .grid button:enabled:hover { box-shadow: inset 0 0 22px color-mix(in srgb,currentColor 16%,transparent) }
+.masthead .sign-in:hover { box-shadow: 0 0 20px #c0fa4755 }
+@media (max-width: 639px) {
+  .orbit { width: 145%; left: -22.5%; top: 10% }
+  .celebration b { font-size: 58cqw }
+  .beams { display: none }
+  .event-line [role=status] { white-space: nowrap; overflow: hidden; font-size: clamp(7px,2.2vw,10px) }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important }
+}

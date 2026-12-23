@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 40">
+<path fill="#092383" d="M0 0H60V40H0Z"/>
+<path stroke="white" stroke-width="4" d="M0 0L30 20M0 20L30 0"/>
+<path stroke="#ee3044" stroke-width="2" d="M0 0L30 20M0 20L30 0"/>
+<path stroke="white" stroke-width="6" d="M0 10H30M15 0V20"/>
+<path stroke="#ee3044" stroke-width="3" d="M0 10H30M15 0V20"/>
+<path id="s" fill="white" d="M0 -3L1 -1L3 0L1 1L0 3L-1 1L-3 0L-1 -1Z" transform="translate(45 8)"/>
+<use href="#s" x="1" y="23"/><use href="#s" x="-8" y="9"/><use href="#s" x="9" y="7"/><use href="#s" x="5" y="13"/>
+<use href="#s" transform="translate(-52.5 18) scale(1.5)"/>
+</svg>

@@ -1,0 +1,116 @@
+@import "tailwindcss";
+@import "@fontsource-variable/manrope";
+@import "@fontsource/barlow-condensed/latin-700.css";
+@import "@fontsource/barlow-condensed/latin-800.css";
+
+@theme {
+  --color-emerald-200: #e0ffa2;
+  --color-emerald-300: #d2ff81;
+  --color-emerald-400: #c0fa47;
+  --color-emerald-500: #b2ed38;
+  --color-slate-400: #a7adc3;
+  --color-slate-500: #8c94ac;
+  --color-slate-600: #737990;
+  --color-slate-950: #090a12;
+  --font-display: "Barlow Condensed", system-ui, sans-serif;
+  --font-sans: "Manrope Variable", system-ui, -apple-system, sans-serif;
+  --font-mono: "Manrope Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #060b14;
+    color: #f1f5f9;
+    color-scheme: dark;
+  }
+
+  body {
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 50% 0%, #1f1d39, transparent 65%) #090a12;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-panel, .glass-panel {
+  background: #141621;
+  border: 1px solid #292c3c;
+  box-shadow: 0 12px 30px -20px #000;
+}
+
+.glass-panel-subtle {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+@keyframes pulse-live {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.9); }
+}
+
+@keyframes pop-in {
+  0% { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes flash-badge {
+  0% { opacity: 0; transform: scale(0.92); }
+  15% { opacity: 1; transform: scale(1.03); }
+  85% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.96); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.animate-live-dot {
+  animation: pulse-live 1.4s ease-in-out infinite;
+}
+
+.animate-pop-in {
+  animation: pop-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-flash-badge {
+  animation: flash-badge 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.shimmer-bar {
+  background: linear-gradient(90deg, rgba(148,163,184,0.06) 25%, rgba(148,163,184,0.16) 50%, rgba(148,163,184,0.06) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-live-dot,
+  .animate-pop-in,
+  .animate-flash-badge,
+  .shimmer-bar {
+    animation: none !important;
+  }
+}
+
+.scroll-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+.scroll-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.35);
+}

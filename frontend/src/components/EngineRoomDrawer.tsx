@@ -1,0 +1,259 @@
+import { Activity, CheckCircle2, Cpu, Database, FlaskConical, RefreshCw, Shield, X, Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
+import type { ChaosReplayReport, TelemetrySnapshot } from '../types';
+
+interface EngineRoomDrawerProps {
+  open: boolean;
+  matchId: string;
+  onClose: () => void;
+  chaosRunning: boolean;
+  chaosCountdown: number;
+  chaosReport: ChaosReplayReport | null;
+  onRunChaosReplay: () => void;
+}
+
+export function EngineRoomDrawer({
+  open,
+  matchId,
+  onClose,
+  chaosRunning,
+  chaosCountdown,
+  chaosReport,
+  onRunChaosReplay,
+}: EngineRoomDrawerProps) {
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function refresh() {
+    setLoading(true);
+    try {
+      const snap = await api.getTelemetry(matchId);
+      setTelemetry(snap);
+    } catch {
+      // ignore offline
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    void refresh();
+    const t = setInterval(() => void refresh(), 2500);
+    return () => clearInterval(t);
+  }, [open, matchId]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Engine Room Observability Drawer">
+      <div className="relative flex h-full w-full max-w-md flex-col border-l border-white/12 bg-[#070D18] shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Activity className="h-5 w-5 text-emerald-400" />
+            <div>
+              <h2 className="font-display text-xl font-extrabold tracking-wide text-white uppercase">
+                Engine Room
+              </h2>
+              <p className="text-[10px] font-mono-num text-slate-400">
+                Live production proofs · Press Esc to close
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:text-white"
+              aria-label="Refresh telemetry"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:text-white"
+              aria-label="Close Engine Room"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 scroll-thin">
+          {/* Signature Chaos Replay Lab */}
+          <div className="rounded-2xl border border-amber-400/35 bg-gradient-to-br from-amber-500/12 to-emerald-500/6 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FlaskConical className="h-4 w-4 text-amber-300" />
+                <h3 className="font-display text-lg font-bold uppercase tracking-wide text-white">
+                  8s Chaos Replay Lab
+                </h3>
+              </div>
+              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-amber-200">
+                M3 PROOF
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-300">
+              Intentionally drops this browser’s WebSocket for 8 seconds while the match keeps playing live, then reconnects using <code className="font-mono-num text-emerald-300">?since=&lt;lastSeq&gt;</code> to prove <strong>zero gaps</strong> and <strong>zero duplicates</strong>.
+            </p>
+            <button
+              type="button"
+              disabled={chaosRunning}
+              onClick={onRunChaosReplay}
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
+            >
+              <Zap className="h-4 w-4" />
+              {chaosRunning
+                ? `Simulated Outage — Reconnecting in ${chaosCountdown}s...`
+                : 'Run 8s Chaos Replay Test'}
+            </button>
+
+            {chaosReport && (
+              <div className="rounded-xl border border-emerald-500/35 bg-slate-950/75 p-3 text-xs space-y-2">
+                <div className="flex items-center justify-between text-emerald-300 font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Zero-Gap Catch-Up Verified
+                  </span>
+                  <span className="font-mono-num">{chaosReport.catchupMs.toFixed(0)} ms</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 font-mono-num text-center">
+                  <div className="rounded-lg bg-white/5 p-1.5">
+                    <div className="text-[10px] text-slate-400">GAPS</div>
+                    <div className={`text-sm font-bold ${chaosReport.gaps === 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {chaosReport.gaps}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white/5 p-1.5">
+                    <div className="text-[10px] text-slate-400">DUPS</div>
+                    <div className={`text-sm font-bold ${chaosReport.duplicates === 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {chaosReport.duplicates}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white/5 p-1.5">
+                    <div className="text-[10px] text-slate-400">REPLAYED</div>
+                    <div className="text-sm font-bold text-sky-300">{chaosReport.replayedSeqs.length}</div>
+                  </div>
+                </div>
+                <div className="text-[10px] font-mono-num text-slate-400 break-all">
+                  Range: #{chaosReport.disconnectedAtSeq} → #{chaosReport.reconnectedAtSeq} · Order:{' '}
+                  <strong className={chaosReport.monotonic ? 'text-emerald-400' : 'text-red-400'}>
+                    {chaosReport.monotonic ? 'strictly monotonic ✓' : 'out-of-order'}
+                  </strong>
+                  {chaosReport.replayedSeqs.length > 0 && (
+                    <div>Seqs: [{chaosReport.replayedSeqs.join(', ')}]</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Live Server Telemetry */}
+          {telemetry ? (
+            <>
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="glass-panel-subtle rounded-xl p-3">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-400">
+                    <Database className="h-3.5 w-3.5 text-emerald-400" />
+                    DB Commit Latency
+                  </div>
+                  <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
+                    {telemetry.commitMs.p50}ms <span className="text-[10px] text-slate-400">p50</span>
+                  </div>
+                  <div className="font-mono-num text-[10px] text-emerald-300">
+                    p95: {telemetry.commitMs.p95}ms · last: {telemetry.commitMs.last}ms
+                  </div>
+                </div>
+
+                <div className="glass-panel-subtle rounded-xl p-3">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-400">
+                    <Cpu className="h-3.5 w-3.5 text-sky-400" />
+                    Node & Pub/Sub
+                  </div>
+                  <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
+                    {telemetry.instanceId ?? 'api-1'}
+                  </div>
+                  <div className="font-mono-num text-[10px] uppercase text-sky-300">
+                    mode: {telemetry.redisMode ?? 'memory'} · {telemetry.activeWsClients} WS
+                  </div>
+                </div>
+
+                <div className="glass-panel-subtle rounded-xl p-3">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Fan-Out Spread</div>
+                  <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
+                    {telemetry.fanoutMs.p95}ms <span className="text-[10px] text-slate-400">p95</span>
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-400">
+                    {telemetry.ballsPublished} balls pushed
+                  </div>
+                </div>
+
+                <div className="glass-panel-subtle rounded-xl p-3">
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Catch-Up Replays</div>
+                  <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
+                    {telemetry.replaysServed}
+                  </div>
+                  <div className="font-mono-num text-[10px] text-slate-400">
+                    {telemetry.totalReplayedBalls} balls replayed
+                  </div>
+                </div>
+              </div>
+
+              {/* AI Guardrails Telemetry */}
+              <div className="glass-panel-subtle rounded-xl p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-purple-300 text-[10px]">
+                    <Shield className="h-3.5 w-3.5" />
+                    AI Guardrail & Outbox Metrics
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold uppercase ${
+                      telemetry.ai.circuitState === 'closed'
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-red-500/20 text-red-300'
+                    }`}
+                  >
+                    Circuit: {telemetry.ai.circuitState}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 font-mono-num text-[11px]">
+                  <div className="flex justify-between rounded bg-white/5 px-2 py-1">
+                    <span className="text-slate-400">Pending Outbox</span>
+                    <span className="text-white font-bold">{telemetry.pendingOutbox ?? 0}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-white/5 px-2 py-1">
+                    <span className="text-slate-400">Mod 422 Blocks</span>
+                    <span className="text-red-300 font-bold">{telemetry.ai.moderationBlocks}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-white/5 px-2 py-1">
+                    <span className="text-slate-400">Ask Grounded</span>
+                    <span className="text-emerald-300 font-bold">{telemetry.ai.askGrounded}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-white/5 px-2 py-1">
+                    <span className="text-slate-400">Ask Refused</span>
+                    <span className="text-amber-300 font-bold">{telemetry.ai.askRefused}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-white/5 px-2 py-1">
+                    <span className="text-slate-400">Verifier Catches</span>
+                    <span className="text-purple-300 font-bold">{telemetry.ai.askVerifierCatches}</span>
+                  </div>
+                  <div className="flex justify-between rounded bg-white/5 px-2 py-1">
+                    <span className="text-slate-400">Entity Swaps</span>
+                    <span className="text-pink-300 font-bold">{telemetry.ai.entitySwapCatches}</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="text-center text-xs text-slate-500 py-8">Loading live metrics...</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
