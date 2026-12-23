@@ -605,13 +605,19 @@ export function buildMatchScoreboard(
         });
 
   const ballsRemaining = Math.max(0, match.oversLimit * 6 - legalBalls);
-  const runsNeeded = match.target !== null ? Math.max(0, match.target - runs) : null;
-  const requiredRunRate = calcRequiredRunRate(match.target, runs, legalBalls, match.oversLimit);
+  const runsNeeded = match.currentInnings === 2 && match.target !== null ? Math.max(0, match.target - runs) : null;
+  const requiredRunRate = match.currentInnings === 2
+    ? calcRequiredRunRate(match.target, runs, legalBalls, match.oversLimit) : null;
 
   const recentLabels = currentBalls.slice(-12).map((b) => b.label);
   const striker = currentCard?.batters.find((b) => b.name === liveState.striker && !b.out) ?? null;
   const nonStriker = currentCard?.batters.find((b) => b.name === liveState.nonStriker && !b.out) ?? null;
-  const currentBowler = currentCard?.bowlers.find((b) => b.name === liveState.bowler) ?? null;
+  // A new bowler may be due to bowl the upcoming over with no recorded figures yet.
+  const currentBowler = currentCard?.bowlers.find(b => b.name === liveState.bowler) ??
+    (match.status === 'live' ? {
+      name: liveState.bowler, legalBalls: 0, oversDisplay: '0.0', runs: 0,
+      wickets: 0, economy: 0, dots: 0, isCurrent: true,
+    } : null);
 
   return {
     id: match.id,

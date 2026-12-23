@@ -219,6 +219,6 @@ export type ServerWsMessage =
   | { type: 'commentary'; seq: number; commentary: string; source: 'gemini' | 'fallback' }
   | { type: 'chat'; message: ChatMessageDTO }
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderboardEntry[]; settledOver?: { innings: number; over: number; actual: number; bucket: PredictionBucket } }
-  | { type: 'innings_summary'; matchId: string; summary: InningsSummaryDTO }
+  | { type: 'innings_summary'; matchId: string; cycle: number; summary: InningsSummaryDTO }
   | { type: 'match_reset'; matchId: string; seq: number; cycle: number; resultText: string | null }
   | { type: 'pong'; serverTime: string };

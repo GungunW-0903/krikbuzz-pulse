@@ -14,7 +14,7 @@ const envSchema = z
     DATABASE_URL: z.string().min(1).default('postgresql://postgres:postgres@localhost:5432/krikbuzz?schema=public'),
     REDIS_URL: z.string().optional().default(''),
     GEMINI_API_KEY: z.string().optional().default(''),
-    GEMINI_MODEL: z.string().default('gemini-2.0-flash'),
+    GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
     VAPID_PUBLIC_KEY: z.string().optional().default(''),
     VAPID_PRIVATE_KEY: z.string().optional().default(''),
     VAPID_SUBJECT: z.string().default('mailto:admin@krikbuzz.live'),

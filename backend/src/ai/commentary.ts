@@ -1,0 +1,227 @@
+import { prisma } from '../lib/prisma.js';
+import { logWarn } from '../lib/logger.js';
+import { telemetry } from '../lib/telemetry.js';
+import { broadcastMatchEvent } from '../realtime/wsHub.js';
+import type { BallEvent } from '../domain/types.js';
+import { callGemini } from './gemini.js';
+
+/**
+ * Deterministic one-line fallback using ONLY this single delivery's facts.
+ * Guarantees M6a never fails and never hallucinates match history.
+ */
+export function buildFallbackCommentary(ball: Pick<
+  BallEvent,
+  'striker' | 'bowler' | 'runsOffBat' | 'extras' | 'extraType' | 'totalRuns' | 'isWicket' | 'wicketKind' | 'dismissed' | 'isSix' | 'isBoundary' | 'oversDisplay'
+>): string {
+  const sLast = ball.striker.split(' ').slice(-1)[0];
+  const bLast = ball.bowler.split(' ').slice(-1)[0];
+
+  if (ball.isWicket) {
+    const outName = (ball.dismissed ?? ball.striker).split(' ').slice(-1)[0];
+    if (ball.wicketKind === 'bowled') return `TIMBER! ${bLast} knocks over ${outName} at ${ball.oversDisplay}!`;
+    if (ball.wicketKind === 'lbw') return `Plumb in front! ${bLast} traps ${outName} lbw at ${ball.oversDisplay}.`;
+    if (ball.wicketKind === 'run out') return `Direct hit chaos! ${outName} is run out off ${bLast}'s delivery.`;
+    return `OUT! ${outName} holes out off ${bLast} — massive breakthrough!`;
+  }
+  if (ball.extraType === 'wide') {
+    return `${bLast} sprays it down the leg side, called wide (+${ball.totalRuns}).`;
+  }
+  if (ball.extraType === 'noball') {
+    return ball.runsOffBat >= 4
+      ? `No-ball punished! ${sLast} smashes ${bLast} for ${ball.runsOffBat} (+${ball.extras} extra).`
+      : `Overstep by ${bLast}! No-ball taken for ${ball.totalRuns} total.`;
+  }
+  if (ball.isSix) return `MASSIVE! ${sLast} launches ${bLast} clean over the ropes for six!`;
+  if (ball.isBoundary) return `CRACKING SHOT! ${sLast} threads the gap off ${bLast} for four.`;
+  if (ball.runsOffBat === 0) return `Tight line from ${bLast}, ${sLast} defends solidly for a dot ball.`;
+  if (ball.runsOffBat === 1) return `${sLast} nudges ${bLast} into the gap and rotates strike for one.`;
+  if (ball.runsOffBat === 2) return `Good running! ${sLast} pushes ${bLast} deep for a quick brace.`;
+  return `${sLast} drives ${bLast} cleanly into the outfield for ${ball.runsOffBat} runs.`;
+}
+
+let workerTimer: NodeJS.Timeout | null = null;
+let workerRunning = false;
+
+async function generateBallCommentary(ball: {
+  matchId: string;
+  seq: number;
+  innings: number;
+  oversDisplay: string;
+  striker: string;
+  bowler: string;
+  runsOffBat: number;
+  extras: number;
+  extraType: string | null;
+  totalRuns: number;
+  isWicket: boolean;
+  wicketKind: string | null;
+  dismissed: string | null;
+  label: string;
+}): Promise<{ text: string; source: 'gemini' | 'fallback' }> {
+  const factPayload = {
+    striker: ball.striker,
+    bowler: ball.bowler,
+    overs: ball.oversDisplay,
+    runsOffBat: ball.runsOffBat,
+    extras: ball.extras,
+    extraType: ball.extraType,
+    totalRuns: ball.totalRuns,
+    isWicket: ball.isWicket,
+    wicketKind: ball.wicketKind,
+    dismissed: ball.dismissed,
+    label: ball.label,
+  };
+
+  const draft = await callGemini({
+    systemInstruction:
+      'You are an electric T20 cricket commentator. Write EXACTLY ONE punchy sentence (max 16 words) describing ONLY the ball data JSON provided. Do NOT mention match totals, past overs, career stats, stadium weather, or any number not present in the JSON.',
+    prompt: `Ball fact JSON: ${JSON.stringify(factPayload)}`,
+    temperature: 0.4,
+    maxOutputTokens: 45,
+  });
+
+  if (draft) {
+    const clean = draft.replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();
+    const numbers = clean.match(/\d+(?:\.\d+)?/g) ?? [];
+    const allowed = [ball.runsOffBat, ball.extras, ball.totalRuns, ball.oversDisplay].map(String);
+    const contradictsOutcome =
+      (!ball.isWicket && /\b(out|wicket|dismissed|lbw|caught)\b/i.test(clean)) ||
+      (ball.runsOffBat !== 6 && /\b(six|maximum)\b/i.test(clean)) ||
+      (ball.runsOffBat !== 4 && /\b(four|boundary)\b/i.test(clean));
+    if (!contradictsOutcome && numbers.every(n => allowed.includes(n)) &&
+        clean.length >= 10 && clean.length <= 160 && clean.split(/\s+/).length <= 16) {
+      telemetry.ai.commentaryGemini += 1;
+      return { text: clean, source: 'gemini' };
+    }
+  }
+
+  telemetry.ai.commentaryFallback += 1;
+  return {
+    text: buildFallbackCommentary({
+      striker: ball.striker,
+      bowler: ball.bowler,
+      runsOffBat: ball.runsOffBat,
+      extras: ball.extras,
+      extraType: ball.extraType as BallEvent['extraType'],
+      totalRuns: ball.totalRuns,
+      isWicket: ball.isWicket,
+      wicketKind: ball.wicketKind as BallEvent['wicketKind'],
+      dismissed: ball.dismissed,
+      isSix: ball.runsOffBat === 6,
+      isBoundary: ball.runsOffBat === 4,
+      oversDisplay: ball.oversDisplay,
+    }),
+    source: 'fallback',
+  };
+}
+
+/**
+ * Drains durable `CommentaryJob` outbox rows created atomically inside
+ * the ball-insert transaction. Survives crashes & never blocks the live feed!
+ */
+export async function processCommentaryOutboxBatch(limit = 5): Promise<number> {
+  if (workerRunning) return 0;
+  workerRunning = true;
+
+  try {
+    const jobs = await prisma.commentaryJob.findMany({
+      where: {
+        OR: [
+          { status: 'pending', nextRunAt: { lte: new Date() } },
+          { status: 'processing', updatedAt: { lt: new Date(Date.now() - 60_000) } },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+
+    if (jobs.length === 0) return 0;
+
+    let processed = 0;
+    for (const job of jobs) {
+      // Optimistically claim job so multi-instance workers never double-generate
+      const claimed = await prisma.commentaryJob.updateMany({
+        where: { id: job.id, status: job.status, updatedAt: job.updatedAt },
+        data: { status: 'processing', attempts: { increment: 1 } },
+      });
+      if (claimed.count === 0) continue;
+
+      try {
+        const ball = await prisma.ball.findUnique({
+          where: { matchId_seq: { matchId: job.matchId, seq: job.seq } },
+        });
+        if (!ball) {
+          await prisma.commentaryJob.update({
+            where: { id: job.id },
+            data: { status: 'done', lastError: 'ball_missing' },
+          });
+          continue;
+        }
+
+        const { text, source } = await generateBallCommentary(ball);
+
+        await prisma.$transaction([
+          prisma.ball.update({
+            where: { id: ball.id },
+            data: { commentary: text, commentarySrc: source },
+          }),
+          prisma.commentaryJob.update({
+            where: { id: job.id },
+            data: { status: source === 'gemini' ? 'done' : 'fallback', lastError: null },
+          }),
+        ]);
+
+        await broadcastMatchEvent(job.matchId, {
+          type: 'commentary',
+          seq: job.seq,
+          commentary: text,
+          source,
+        });
+        processed += 1;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const attempts = job.attempts + 1;
+        await prisma.commentaryJob.update({
+          where: { id: job.id },
+          data: {
+            status: 'pending',
+            lastError: msg.slice(0, 200),
+            nextRunAt: new Date(Date.now() + 2000 * Math.min(30, attempts)),
+          },
+        });
+        logWarn('commentary-outbox', 'Job processing failed', { jobId: job.id, msg });
+      }
+    }
+
+    return processed;
+  } finally {
+    workerRunning = false;
+  }
+}
+
+function runBatch(limit: number): void {
+  void processCommentaryOutboxBatch(limit).catch(error => {
+    logWarn('commentary-outbox', 'Worker will retry', { error: String(error) });
+  });
+}
+
+export function startCommentaryWorker(intervalMs = 600): void {
+  if (workerTimer) return;
+  workerTimer = setInterval(() => {
+    runBatch(5);
+  }, intervalMs);
+  workerTimer.unref?.();
+}
+
+export function stopCommentaryWorker(): void {
+  if (workerTimer) {
+    clearInterval(workerTimer);
+    workerTimer = null;
+  }
+}
+
+export function nudgeCommentaryWorker(): void {
+  setImmediate(() => {
+    runBatch(3);
+  });
+}

@@ -73,8 +73,8 @@ const MAX_BUFFERED_BYTES = 1_048_576; // 1 MB slow-consumer guard
 function safeSend(ws: WebSocket, serialized: string): void {
   if (ws.readyState !== WebSocket.OPEN) return;
   if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
-    // Drop non-blocking frame instead of letting a stalled mobile socket exhaust Node heap.
-    // The client recovers cleanly via `?since=<lastSeq>` replay on reconnect.
+    // Never silently skip a ball and then deliver a later sequence.
+    ws.close(1013, 'Reconnect from your last received sequence');
     return;
   }
   ws.send(serialized);
@@ -152,13 +152,17 @@ export function initWsHub(server: HttpServer): WebSocketServer {
       let replayedCount = 0;
 
       if (isReconnect) {
-        const missedBalls = await getBallsSince(matchId, sinceSeq);
-        const frames: Array<Extract<ServerWsMessage, { type: 'ball' }>> = missedBalls.map((ball) => ({
-          type: 'ball',
-          seq: ball.seq,
-          ball,
-        }));
-        replayedCount = buffer.replayFromDb(frames);
+        // Freeze the high-water mark after subscribing. Bound DB and socket memory
+        // for a phone that has been offline through many complete match cycles.
+        const through = await getMatchLastSeq(matchId);
+        while (buffer.lastSeq < through && ws.readyState === WebSocket.OPEN) {
+          const batch = await getBallsSince(matchId, buffer.lastSeq, 128, through);
+          if (!batch.length || batch.some((ball, i) => ball.seq !== buffer.lastSeq + i + 1)) throw new Error('Replay gap');
+          replayedCount += buffer.replayFromDb(batch.map(ball => ({ type: 'ball', seq: ball.seq, ball })));
+          if (ws.bufferedAmount > MAX_BUFFERED_BYTES / 2) {
+            await new Promise<void>((resolve, reject) => ws.ping(undefined, undefined, err => err ? reject(err) : resolve()));
+          }
+        }
         const catchupMs = performance.now() - catchupStart;
         telemetry.catchupLatency.record(catchupMs);
         telemetry.replaysServed += 1;
@@ -167,7 +171,7 @@ export function initWsHub(server: HttpServer): WebSocketServer {
 
       // 3. Drain staging buffer (deduplicating overlap) & flip atomically to LIVE
       const drained = buffer.flushToLive();
-      const dbLastSeq = await getMatchLastSeq(matchId);
+      const dbLastSeq = isReconnect ? buffer.lastSeq : await getMatchLastSeq(matchId);
       const effectiveLastSeq = Math.max(dbLastSeq, buffer.lastSeq);
 
       const ack: ServerWsMessage = {
@@ -180,12 +184,12 @@ export function initWsHub(server: HttpServer): WebSocketServer {
       };
       safeSend(ws, JSON.stringify(ack));
     } catch (err) {
-      logWarn('ws', 'Catch-up replay failed; flushing live stream', {
+      logWarn('ws', 'Catch-up replay failed; requesting reconnect', {
         matchId,
         sinceSeq,
         error: err instanceof Error ? err.message : String(err),
       });
-      buffer.flushToLive();
+      ws.close(1011, 'Replay interrupted');
     }
   });
 
