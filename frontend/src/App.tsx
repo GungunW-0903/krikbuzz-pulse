@@ -19,7 +19,7 @@ import type {
   PredictionDTO,
   PublicUser,
 } from './types';
-import { AskPanel } from './components/AskPanel';
+import { AskPanel, type AskEntry } from './components/AskPanel';
 import { AuthModal } from './components/AuthModal';
 import { BallFeed } from './components/BallFeed';
 import { BroadcastHeader } from './components/BroadcastHeader';
@@ -57,6 +57,7 @@ export function App() {
   const [chatMessages, setChatMessages] = useState<ChatMessageDTO[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [myPredictions, setMyPredictions] = useState<PredictionDTO[]>([]);
+  const [askHistory, setAskHistory] = useState<AskEntry[]>([]);
   const [user, setUser] = useState<PublicUser | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -677,7 +678,12 @@ export function App() {
                       />
                     )}
                     {desktopRailTab === 'ask' && (
-                      <AskPanel matchId={MATCH_ID} onJumpToSeq={handleJumpToSeq} />
+                      <AskPanel
+                        matchId={MATCH_ID}
+                        history={askHistory}
+                        onAddEntry={(entry) => setAskHistory((prev) => [entry, ...prev].slice(0, 10))}
+                        onJumpToSeq={handleJumpToSeq}
+                      />
                     )}
                   </motion.div>
                 </aside>
@@ -705,7 +711,14 @@ export function App() {
                     onRequireAuth={() => setAuthOpen(true)}
                   />
                 )}
-                {mobileTab === 'ask' && <AskPanel matchId={MATCH_ID} onJumpToSeq={handleJumpToSeq} />}
+                {mobileTab === 'ask' && (
+                  <AskPanel
+                    matchId={MATCH_ID}
+                    history={askHistory}
+                    onAddEntry={(entry) => setAskHistory((prev) => [entry, ...prev].slice(0, 10))}
+                    onJumpToSeq={handleJumpToSeq}
+                  />
+                )}
               </motion.div>
               )}
             </>

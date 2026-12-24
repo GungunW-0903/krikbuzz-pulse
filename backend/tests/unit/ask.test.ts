@@ -32,5 +32,27 @@ describe('Grounded answers', () => {
       expect(result.citations).toEqual([8]);
     }
   );
+
+  it('cites the exact turning-point delivery when asked what changed the match', async () => {
+    vi.mocked(callGemini).mockResolvedValue(null);
+    const withTurningPoint = {
+      ...board,
+      turningPoint: {
+        seq: 8,
+        innings: 1,
+        oversDisplay: '1.2',
+        label: '4',
+        deltaWinProb: 9,
+        headline: 'FOUR by Rohit Sharma off Mitchell Starc',
+      },
+    } as MatchScoreboard;
+
+    const result = await answerMatchQuestion('What changed the match?', withTurningPoint, balls);
+    expect(result.grounded).toBe(true);
+    expect(result.refused).toBe(false);
+    expect(result.toolsUsed).toEqual(['get_turning_point']);
+    expect(result.citations).toEqual([8]);
+    expect(result.answer).toContain('#8');
+  });
 });
 

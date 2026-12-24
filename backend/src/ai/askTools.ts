@@ -292,6 +292,43 @@ export function toolPartnerships(scoreboard: MatchScoreboard, balls: BallEvent[]
   };
 }
 
+export function toolTurningPoint(scoreboard: MatchScoreboard, _balls: BallEvent[]): AskToolResult {
+  const tp = scoreboard.turningPoint;
+  if (!tp) {
+    return {
+      toolName: 'get_turning_point',
+      data: { found: false },
+      entityFacts: [],
+      globalAllowedNumbers: [],
+      citations: [],
+      fallbackAnswer: 'No turning point has been recorded yet — ask again after a wicket or boundary swings momentum.',
+    };
+  }
+
+  const sign = tp.deltaWinProb > 0 ? '+' : '';
+  return {
+    toolName: 'get_turning_point',
+    data: {
+      seq: tp.seq,
+      innings: tp.innings,
+      overs: tp.oversDisplay,
+      label: tp.label,
+      deltaWinProb: tp.deltaWinProb,
+      headline: tp.headline,
+    },
+    entityFacts: [],
+    globalAllowedNumbers: [
+      tp.seq,
+      tp.innings,
+      Number(tp.oversDisplay),
+      tp.deltaWinProb,
+      Math.abs(tp.deltaWinProb),
+    ],
+    citations: [tp.seq],
+    fallbackAnswer: `Turning point: ${tp.headline} at ${tp.oversDisplay} ov in innings ${tp.innings} (Δ Win Prob ${sign}${tp.deltaWinProb}%, delivery #${tp.seq}).`,
+  };
+}
+
 export function toolMatchSummary(scoreboard: MatchScoreboard, balls: BallEvent[]): AskToolResult {
   const chasePart =
     scoreboard.status === 'innings_break' ? ` ${scoreboard.bowlingTeam} need ${scoreboard.target} to win.` :
@@ -302,6 +339,10 @@ export function toolMatchSummary(scoreboard: MatchScoreboard, balls: BallEvent[]
   const tpPart = scoreboard.turningPoint
     ? ` Turning point: ${scoreboard.turningPoint.headline} (Δ Win Prob ${scoreboard.turningPoint.deltaWinProb > 0 ? '+' : ''}${scoreboard.turningPoint.deltaWinProb}%).`
     : '';
+  const recentSeqs = lastBallSeqs(balls, 4);
+  const citations = scoreboard.turningPoint
+    ? Array.from(new Set([scoreboard.turningPoint.seq, ...recentSeqs]))
+    : recentSeqs;
 
   return {
     toolName: 'get_match_summary',
@@ -334,7 +375,7 @@ export function toolMatchSummary(scoreboard: MatchScoreboard, balls: BallEvent[]
       scoreboard.winProbTeamA,
       ...(scoreboard.turningPoint ? [Math.abs(scoreboard.turningPoint.deltaWinProb)] : []),
     ],
-    citations: lastBallSeqs(balls, 4),
+    citations,
     fallbackAnswer: `${scoreboard.battingTeam} are ${scoreboard.runs}/${scoreboard.wickets} in ${scoreboard.oversDisplay} overs (RR ${scoreboard.runRate}).${chasePart}${tpPart}`,
   };
 }

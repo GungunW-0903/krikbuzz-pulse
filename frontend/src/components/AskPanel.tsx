@@ -3,22 +3,24 @@ import { useRef, useState } from 'react';
 import { api } from '../lib/api';
 import type { AskResponse } from '../types';
 
-interface AskPanelProps {
-  matchId: string;
-  onJumpToSeq: (seq: number) => void;
-}
-
-interface AskEntry {
+export interface AskEntry {
   id: number;
   question: string;
   response: AskResponse;
+}
+
+interface AskPanelProps {
+  matchId: string;
+  history: AskEntry[];
+  onAddEntry: (entry: AskEntry) => void;
+  onJumpToSeq: (seq: number) => void;
 }
 
 const QUICK_PROMPTS = [
   'Who is the top scorer?',
   'Who is the best bowler?',
   'Summary of wickets fallen',
-  'What is the turning point?',
+  'What changed the match?',
   'What is the weather in Mumbai?', // Intentional out-of-scope refusal demo chip!
 ];
 
@@ -33,12 +35,11 @@ interface SpeechRecLike {
   stop: () => void;
 }
 
-export function AskPanel({ matchId, onJumpToSeq }: AskPanelProps) {
+export function AskPanel({ matchId, history, onAddEntry, onJumpToSeq }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(false);
-  const [history, setHistory] = useState<AskEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const recRef = useRef<SpeechRecLike | null>(null);
 
@@ -49,7 +50,7 @@ export function AskPanel({ matchId, onJumpToSeq }: AskPanelProps) {
     setError(null);
     try {
       const response = await api.askMatch(matchId, q);
-      setHistory((prev) => [{ id: Date.now(), question: q, response }, ...prev].slice(0, 10));
+      onAddEntry({ id: Date.now(), question: q, response });
       setQuestion('');
 
       if (speakReplies && 'speechSynthesis' in window) {
@@ -206,7 +207,9 @@ export function AskPanel({ matchId, onJumpToSeq }: AskPanelProps) {
                   {item.response.refused ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                       <ShieldAlert className="h-3 w-3" />
-                      Refused · Out of Scope
+                      {item.response.toolsUsed.length > 0
+                        ? 'Waiting for Match Data'
+                        : 'Refused · Out of Scope'}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">

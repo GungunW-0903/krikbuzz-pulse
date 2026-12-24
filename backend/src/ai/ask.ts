@@ -10,6 +10,7 @@ import {
   toolPlayerStats,
   toolTopBowlers,
   toolTopScorers,
+  toolTurningPoint,
   toolWickets,
   type AskToolResult,
 } from './askTools.js';
@@ -130,7 +131,9 @@ export async function answerMatchQuestion(
     toolResult = toolOverBreakdown(scoreboard, cycleBalls, requestedOver);
   } else if (/\b(partnership|stand)\b/i.test(qLower)) {
     toolResult = toolPartnerships(scoreboard, cycleBalls);
-  } else if (/\b(score|summary|status|who is winning|target|required|run rate|rrr|crr|turning point|update|situation)\b/i.test(qLower)) {
+  } else if (/\b(turning point|what changed|changed the match|changed the game|shifted|momentum|biggest swing|game changer|key moment|decisive moment|crucial ball)\b/i.test(qLower)) {
+    toolResult = toolTurningPoint(scoreboard, cycleBalls);
+  } else if (/\b(score|summary|status|who is winning|target|required|run rate|rrr|crr|update|situation)\b/i.test(qLower)) {
     toolResult = toolMatchSummary(scoreboard, cycleBalls);
   } else {
     // Unknown / unrelated question: refuse honestly rather than guessing!
