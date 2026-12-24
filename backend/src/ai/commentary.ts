@@ -72,13 +72,18 @@ async function generateBallCommentary(ball: {
     label: ball.label,
   };
 
-  const draft = await callGemini({
-    systemInstruction:
-      'You are an electric T20 cricket commentator. Write EXACTLY ONE punchy sentence (max 16 words) describing ONLY the ball data JSON provided. Do NOT mention match totals, past overs, career stats, stadium weather, or any number not present in the JSON.',
-    prompt: `Ball fact JSON: ${JSON.stringify(factPayload)}`,
-    temperature: 0.4,
-    maxOutputTokens: 45,
-  });
+  // Free-tier quota shield: only call Gemini when at least one fan/judge is actively connected.
+  // When nobody is watching the looping 24/7 demo match, serve verified deterministic commentary.
+  const draft =
+    telemetry.activeWsClients > 0
+      ? await callGemini({
+          systemInstruction:
+            'You are an electric T20 cricket commentator. Write EXACTLY ONE punchy sentence (max 16 words) describing ONLY the ball data JSON provided. Do NOT mention match totals, past overs, career stats, stadium weather, or any number not present in the JSON.',
+          prompt: `Ball fact JSON: ${JSON.stringify(factPayload)}`,
+          temperature: 0.4,
+          maxOutputTokens: 45,
+        })
+      : null;
 
   if (draft) {
     const clean = draft.replace(/\s+/g, ' ').replace(/^["']|["']$/g, '').trim();

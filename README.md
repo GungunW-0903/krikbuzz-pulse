@@ -141,24 +141,48 @@ User Question
 | Capability | Milestone | Status | Engineering Implementation |
 |---|---|---|---|
 | **Auth & Roles (`M1`)** | Day 1 | ✅ Live on `main` | bcryptjs + JWT Bearer; signup strictly forces `fan`; `/simulate` enforces `admin` (`401`/`403`) |
-| **Live Feed & Scorecard (`M2`)** | Day 2 | 🛠️ Ready locally | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s) |
-| **Realtime WS & Replay (`M3`)** | Day 2 | 🛠️ Ready locally | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, heartbeat & backoff |
-| **Predictions & Leaderboard (`M4`)** | Day 3 | 🛠️ Ready locally | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, WS settlement |
-| **Moderated Fan Chat (`M5`)** | Day 3 | 🛠️ Ready locally | Sliding-window `ZSET` rate limit (`5/10s → 429`), fast filter + Gemini moderation (`HTTP 422`) |
-| **Grounded AI Suite (`M6`)** | Day 4 | 🛠️ Ready locally | Durable `CommentaryJob` outbox + SQL-tool RAG + **Entity-Bound Verifier v2** + refusal guard |
-| **Responsive UI & A11y (`M7`)** | Day 5 | 🛠️ Ready locally | Mobile-first dark glass UI, skeletons, empty/error states, `aria-live`, shortcuts (`/`, `C`, `E`, `Esc`) |
+| **Live Feed & Scorecard (`M2`)** | Day 2 | ✅ Live on `main` | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s), openers/bowler visible pre-ball |
+| **Realtime WS & Replay (`M3`)** | Day 2 | ✅ Live on `main` | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, 1 MB slow-consumer guard, strict contiguous client verification (`4001` retry) |
+| **Predictions & Leaderboard (`M4`)** | Day 3 | ✅ Live on `main` | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, **in-transaction settlement + startup crash-recovery sweep** |
+| **Moderated Fan Chat (`M5`)** | Day 3 | ✅ Live on `main` | Sliding-window `ZSET` rate limit (`5/10s → 429`), fast filter + Gemini moderation (`HTTP 422`) |
+| **Grounded AI Suite (`M6`)** | Day 4 | ✅ Live on `main` | Durable `CommentaryJob` outbox + SQL-tool RAG + **Entity-Bound Verifier v2** + refusal guard |
+| **Responsive UI & A11y (`M7`)** | Day 5 | ✅ Live on `main` | 2-column Broadcast Desk, `LivePlayerCard` full scorecard modal, skeletons, empty/error states, `aria-live`, shortcuts (`/`, `C`, `E`, `Esc`) |
 
 ### Scale & Advanced Extensions
 
 | Capability | Milestone | Status | Engineering Implementation |
 |---|---|---|---|
-| **Horizontal WS Scaling (`G1`)** | Day 2 | 🛠️ Ready locally | `docker-compose.yml` scales `api-1` (leader) & `api-2` (follower) via Redis Pub/Sub |
-| **AI Innings Summary (`G2`)** | Day 4 | 🛠️ Ready locally | Auto-generated headline + exactly **3 highlights** on innings break |
-| **Offline PWA Scorecard** | Day 5 | 🛠️ Ready locally | `vite-plugin-pwa` Service Worker + IndexedDB cache with auto-sync via `since=<lastSeq>` |
-| **Web Push Wicket Alerts** | Day 3 / 5 | 🛠️ Ready locally | VAPID push subscription API + `sw-push.js` background wicket notifications |
-| **Voice "Ask the Match"** | Day 5 | 🛠️ Ready locally | Web Speech API mic input (`en-IN`) + optional spoken reply toggle |
-| **8s Chaos Replay Lab** | Day 5 | 🛠️ Ready locally | Interactive network-drop simulator proving `gaps=0, dups=0, catchupMs` live in the UI |
-| **Match Turning Point** | Day 2 | 🛠️ Ready locally | Deterministic largest win-probability swing (`Δ Win Prob`) highlighted on the scoreboard |
+| **Horizontal WS Scaling (`G1`)** | Day 2 | ✅ Live on `main` | `docker-compose.yml` scales `api-1` (leader) & `api-2` (follower) via Redis Pub/Sub |
+| **AI Innings Summary (`G2`)** | Day 4 | ✅ Live on `main` | Auto-generated headline + exactly **3 highlights** on innings break |
+| **Offline PWA Scorecard** | Day 5 | ✅ Live on `main` | `vite-plugin-pwa` Service Worker + IndexedDB cache with auto-sync via `since=<lastSeq>` |
+| **Web Push Wicket Alerts** | Day 3 / 5 | ✅ Live on `main` | VAPID push subscription API + `sw-push.js` background wicket notifications *(iOS Safari requires "Add to Home Screen")* |
+| **Voice "Ask the Match"** | Day 5 | ✅ Live on `main` | Web Speech API mic input (`en-IN`) + optional spoken reply toggle |
+| **`While You Were Away` Recap** | Day 4 | ✅ Live on `main` | Constant-memory reconnect recap showing missed deliveries, runs, wickets & jump link to key highlight |
+| **Turning-Point Citation Journey** | Day 4 | ✅ Live on `main` | `"What changed the match?"` cites exact `turningPoint.seq`, with Ask history preserved across mobile tab switches |
+| **8s Chaos Replay Lab** | Day 5 | ✅ Live on `main` | Interactive network-drop simulator proving `gaps=0, dups=0, catchupMs` live in the UI |
+| **Match Turning Point** | Day 2 | ✅ Live on `main` | Deterministic largest win-probability swing (`Δ Win Prob`) highlighted on the scoreboard |
+
+---
+
+## Verified Test Results (Docker Local — `api-1` + `api-2` + Redis + Postgres)
+
+```text
+# 50-Client WS Load & 10-Client Reconnect Replay (npm run loadtest)
+Connected: 50/50. Listening for 9 seconds...
+Observed 4 unique live balls; 4 delivered to ALL 50 clients.
+Worst-case fan-out spread across all clients: 14.2 ms (SLA: < 1000 ms)
+Reconnect replay (10 clients from seq #1009): totalReplayed=30 | minPerClient=3 | gaps=0 | duplicates=0
+LOAD TEST PASSED (< 1000 ms fan-out + zero-gap/zero-dup replay SLA)!
+
+# G1 Cross-Instance Redis Pub/Sub Verification (client on api-2 :4001, simulator OFF)
+G1_CONNECTED instance=api-2 lastSeq=1299
+G1_PASS api-2 received ball seq=1300 from api-1 via Redis!
+
+# Order 3 Atomic Prediction Settlement & Order 4 Turning-Point Citation
+PREDICTED status=201 I1 O5 bucket=6-10
+ORDER3_ATOMIC_SETTLED actual=6 points=10 settledAt=2026-12-24T15:13:15.080Z leaderboardRank=1 lbPts=10
+TP_SEQ=4238 -> ASK={"toolsUsed":["get_turning_point"],"citations":[4238],"grounded":true,"verifierPassed":true}
+```
 
 ---
 
@@ -170,7 +194,7 @@ User Question
 4. Sign in as a fan. Pick an over bucket, watch the six legal-ball markers and check the leaderboard after settlement. A wide locks an over but does not consume a legal ball.
 5. Reload offline after the PWA has installed, then reconnect. Test the deployed URL with the load command below. The [scaling notes](docs/SCALING_100K.md) cover the 100,000-fan question.
 
-**Deployment checks** — Set a private JWT secret and admin password before first boot. Use HTTPS/WSS and configure the frontend origin. Set `GEMINI_API_KEY` for model-backed commentary, moderation, answers and highlights. Without it, the server uses deterministic fallbacks. Supply VAPID keys to both API instances for wicket alerts. Voice availability depends on the device and browser.
+**Deployment checks** — Set a private JWT secret and admin password before first boot. Use HTTPS/WSS and configure the frontend origin. Set `GEMINI_API_KEY` for model-backed commentary, moderation, answers and highlights. Without it, the server uses deterministic fallbacks. Supply VAPID keys to both API instances for wicket alerts (on **iOS Safari**, users must first tap **Share → Add to Home Screen** before Web Push notifications can subscribe). Voice availability depends on the device and browser.
 
 ## Repository Structure
 
@@ -299,7 +323,7 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
 
 - **Architecture & Scaffolding:** Used Codex for interface design, replay and prediction changes, and integration testing. Used Google Antigravity to iterate on the Two-Phase Catch-Up Buffer, Numeric Citation Verifier, Prisma schema, CI workflow, Broadcast PWA UI, and test harness.
 - **Verification & Ownership:** Every core invariant (`cricket.ts`, `predictions.ts`, `catchupBuffer.ts`, `numericVerifier.ts`, `rateLimit.ts`) is isolated as a small, pure, unit-tested TypeScript module reviewed line-by-line for the 20-minute AI walkthrough.
-- **Runtime AI:** Google Gemini (`gemini-3.5-flash-lite`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
+- **Runtime AI:** Google Gemini (`gemini-2.0-flash`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
 
 </details>
 
