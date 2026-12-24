@@ -1,13 +1,17 @@
 button:enabled { cursor: pointer }
 button:focus-visible { outline: 2px solid #c0fa47; outline-offset: -2px }
-.masthead { background: #0d0e18ee }
-.masthead > div { min-height: 74px }
+.masthead { background: #0e101aef }
+.masthead > div { min-height: 78px }
 .masthead button { min-height: 36px; border-radius: 10px }
 .masthead .sign-in { padding-inline: 21px }
-.brand-mark { width: 44px }
-.wordmark { font-size: 28px; line-height: 1; font-style: italic; letter-spacing: .01em }
-main, .masthead > div { padding-inline: clamp(12px, 3vw, 44px) }
-main { padding-top: 22px }
+.pulse-brand { display: inline-flex; align-items: center; gap: 11px; flex: none }
+.pulse-brand .pulse-emblem { width: 46px; height: auto }
+.pulse-lettering { display: grid; justify-items: end; gap: 3px }
+.pulse-lettering > img { width: 142px; height: auto }
+.pulse-edition { display: flex; gap: 6px; align-items: center; color: #c5ff55; font: 800 9px/1 var(--font-sans); letter-spacing: .25em; text-transform: uppercase }
+.pulse-edition i { width: 30px; height: 2px; background: currentColor; transform: skewX(-23deg) }
+.match-page, .masthead > div { padding-inline: clamp(12px, 3.8vw, 64px) }
+.match-page { padding-block: clamp(14px,2vw,32px); display: flex; flex-direction: column; gap: clamp(14px,1.7vw,28px) }
 .scoreboard, .connection { isolation: isolate; background: #101229 }
 .stadium {
   position: absolute;
@@ -29,7 +33,7 @@ main { padding-top: 22px }
 .match-info { min-height: 48px; padding-inline: 24px; color: #e4e7ff }
 .match-info .text-slate-400 { color: #c9cde1 }
 .match-state { background: #ff405e; border-radius: 6px; padding: 4px 9px; color: white; font-size: 10px }
-.score-body { display: flex; justify-content: space-between; align-items: center; padding: 18px 26px 23px }
+.score-body { display: flex; justify-content: space-between; align-items: center; padding: clamp(18px,2vw,32px) clamp(18px,2.3vw,36px) }
 .score { width: 41%; text-shadow: 0 1px 6px #08091a }
 .fixture { display: flex; gap: 10px; align-items: center; font: 700 25px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .025em }
 .fixture small { font: 800 12px var(--font-sans); color: #a3a8c5; margin: 0 4px }
@@ -41,19 +45,43 @@ main { padding-top: 22px }
 .score .text-base { font-size: 21px; font-weight: 800 }
 .score .text-slate-500 { color: #c3c6dd }
 .score .text-slate-400 { color: #bdc3d9; font-size: 12px }
-.players {
-  width: 32%; max-width: 410px; padding: 16px 18px; display: grid;
-  grid-template-columns: 1.45fr 1fr; gap: 16px;
-  background: #101123bd; border: 1px solid #ffffff24; border-radius: 14px;
-  backdrop-filter: blur(12px); font-size: 13px;
-}
-.players > div { min-width: 0 }
-.players > div > div:first-child, .caption, .over-caption {
+.caption, .over-caption {
   color: #afb4cf; font-size: 10px; letter-spacing: .13em; text-transform: uppercase; font-weight: 800;
 }
-.players > div > div:first-child { margin-bottom: 13px }
-.players > div:first-child > div + div { margin-top: 12px }
-.players strong { font-size: 16px }
+.player-card {
+  width: clamp(328px,35%,490px); min-width: 0; overflow: hidden;
+  border: 1px solid #52536b; border-radius: 14px; background: #121421f5;
+  box-shadow: 0 12px 32px #08091966; font-variant-numeric: tabular-nums;
+}
+.player-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px; border-bottom: 1px solid #37394c; background: #212333 }
+.player-card h2 { font: 700 22px/1.1 var(--font-display); text-transform: uppercase }
+.player-card header button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 0 7px; color: #ceff78; font-size: 12px; font-weight: 800; border-radius: 6px }
+.player-card header button:hover { background: #c0fa4715 }
+.crease-table { width: 100%; border-collapse: collapse; text-align: left }
+.crease-table th, .crease-table td { padding: 5px 12px }
+.crease-table thead th { color: #b4bacf; font-size: 10px; text-transform: uppercase; letter-spacing: .08em }
+.crease-table thead svg { display: inline; margin-right: 3px; vertical-align: -2px; color: #c0fa47 }
+.crease-table tbody th { padding-block: 7px }
+.crease-table tr > :not(:first-child) { width: 46px; text-align: right }
+.crease-table td { font: 700 22px/1 var(--font-display) }
+.crease-table td:last-child { color: #bdc3d4 }
+.crease-table .on-strike { background: linear-gradient(90deg,#b2ed3818,transparent); box-shadow: inset 3px 0 #c0fa47 }
+.player-role { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #b4bacf }
+.on-strike .player-role { color: #c0fa47 }
+.player-name { display: block; font: 700 clamp(19px,1.55vw,24px)/1.13 var(--font-display); overflow-wrap: anywhere; color: #fafaff }
+.bowler-line, .innings-totals { padding: 10px 12px; border-top: 1px solid #4c435e; background: linear-gradient(100deg,#2a233b,#181824) }
+.bowler-line, .innings-totals p { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.bowler-line .player-role { color: #d5bbff }
+.bowler-figures { flex-shrink: 0; display: grid; text-align: right }
+.bowler-figures strong { font: 700 23px/1 var(--font-display) }
+.bowler-figures span { font-size: 11px; color: #d1c4e0 }
+.innings-totals p { margin-top: 6px; font-size: 14px }
+.full-scorecard { width: min(620px,calc(100vw - 24px)); max-height: 84dvh; margin: auto; border: 1px solid #52536b; border-radius: 16px; color: #fafaff; background: #151723; overflow: auto }
+.full-scorecard::backdrop { background: #03050cc9; backdrop-filter: blur(5px) }
+.full-scorecard header { position: sticky; top: 0; z-index: 1 }
+.innings-tables { display: grid; gap: 24px; padding: 16px }
+.innings-tables table { font-size: 13px }
+.innings-tables td { padding-block: 7px }
 .score-base { display: flex; align-items: center; gap: 20px; background: #171927; padding: 11px 22px; border-top: 1px solid #ffffff12 }
 .recent, .probability { display: flex; align-items: center; gap: 14px }
 .recent { flex: 1 }
@@ -84,7 +112,6 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
 .connection p { max-width: 370px; margin: 18px 0 24px; color: #dde0f1 }
 .connection button { padding: 13px 24px }
 @media (max-width: 1199px) {
-  .players { width: 37%; padding: 14px 12px; gap: 10px }
   .score-body { padding-inline: 18px }
   .probability { width: 32%; flex-wrap: wrap; gap: 3px }
   .caption { width: 100% }
@@ -96,7 +123,7 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
   .delivery { left: 71%; top: 33%; width: 116px }
   .score-body { display: block; padding: 14px 16px }
   .score { width: 58% }
-  .players { width: 100%; max-width: none; margin-top: 18px }
+  .player-card { width: 100%; margin-top: 16px }
   .score-base { display: block; padding: 10px 14px }
   .probability { width: 100%; border: 0; padding: 8px 0 0; gap: 10px }
   .caption { width: auto }
@@ -108,8 +135,10 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
   .masthead > div { min-height: 60px; flex-wrap: wrap }
   .masthead .sign-in { padding-inline: 10px }
   .masthead button { min-height: 32px }
-  .wordmark { font-size: 20px; white-space: nowrap }
-  .brand-mark { width: 28px }
+  .pulse-brand { gap: 6px }
+  .pulse-brand .pulse-emblem { width: 30px }
+  .pulse-lettering > img { width: 94px }
+  .pulse-edition { font-size: 7px }
   .masthead > div > div:first-child { gap: 4px }
   .masthead [aria-live] { font-size: 9px; padding: 5px; gap: 3px }
   main { padding-top: 12px }
@@ -127,9 +156,6 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
   .match-info:has([role=status]) { padding-bottom: 26px; padding-top: 8px }
   .stadium { background: linear-gradient(90deg,#101229 7%,#101229e6 42%,transparent 82%),url(/ground.svg) 62% top / auto 255px no-repeat }
   .delivery { left: 86%; top: 102px; width: 20% }
-  .players { font-size: 12px; margin-top: 12px; padding-block: 10px }
-  .players > div > div:first-child { margin-bottom: 6px }
-  .players > div:first-child > div + div { margin-top: 7px }
   .recent > div { gap: 4px }
   .scoreboard:has([role=status]) .delivery { top: 119px }
 
@@ -144,15 +170,14 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
   .masthead > div > div:last-child { flex: 1; justify-content: flex-end }
   .masthead [aria-live]:has(.uppercase) { position: absolute; bottom: 5px; left: 12px; font-size: 8px; padding: 0; border: none; background: transparent }
   .masthead:has([aria-live] .uppercase) > div > div:first-child { padding-bottom: 12px }
-  .players .truncate { white-space: normal; line-height: 1.2 }
 
 }
 @media (max-width: 375px) {
   .score h1 { font-size: 49px }
   .score .flex.items-center.gap-4 { gap: 7px }
   .delivery { width: 16%; left: 89% }
-  .wordmark { font-size: 17px }
-  .brand-mark { width: 22px }
+  .pulse-brand .pulse-emblem { width: 25px }
+  .pulse-lettering > img { width: 76px }
 }
 
 /* The orbit and event artwork stay inside the decorative stadium layer. */
@@ -228,11 +253,81 @@ article:first-child { box-shadow: inset 3px 0 var(--moment, #c0fa47) }
 .delivery-strip button i { width: 5px; border-radius: 3px; min-height: 3px }
 .delivery-strip button span { min-width: 25px; height: 25px; line-height: 25px; font-weight: 800; font-size: 11px; border-radius: 8px; padding-inline: 3px }
 .delivery-strip button:hover span { outline: 2px solid white }
+.delivery-item { display: flex; align-items: end; gap: 5px }
+.over-divider { width: 1px; height: 34px; margin: 0 3px 4px; background: #ffffff38; flex-shrink: 0 }
 .pick-window { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #ced3e9; font-size: 11px }
 .pick-window div { flex: 1; display: flex; gap: 4px }
 .pick-window i { flex: 1; height: 5px; border-radius: 6px; background: #35384a; transition: background .3s }
 .pick-window .open-ball { background: #c0fa47; box-shadow: 0 0 7px #c0fa4733 }
-.auth-dialog { width: min(92vw,384px); margin: auto; background: transparent; color: inherit; border-radius: 16px }
+.auth-dialog {
+  width: min(760px,calc(100vw - 28px)); max-height: calc(100dvh - 28px);
+  margin: auto; padding: 0; color: inherit; border: 1px solid #45475d;
+  border-radius: 22px; background: #161823; box-shadow: 0 32px 100px #04050bd9;
+}
+.fan-account { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); position: relative }
+.fan-pass {
+  position: relative; isolation: isolate; display: flex; flex-direction: column;
+  justify-content: space-between; overflow: hidden; min-width: 0;
+  background: linear-gradient(155deg,#111327aa,#32295b40 55%,#141522b3),url(/ground.svg) 49% 50% / auto 110% no-repeat,#22233e;
+}
+.pass-brand { padding: 26px }
+.pass-brand .pulse-emblem { width: 33px }
+.pass-brand .pulse-lettering > img { width: 110px }
+.pass-ball { position: absolute; z-index: -1; width: 67%; left: 17%; top: 24%; filter: drop-shadow(0 16px 20px #08081899) }
+.pass-stub {
+  padding: 20px 26px 24px; color: #132006; background: #c0fa47;
+  border-top: 2px dashed #32451f; overflow: hidden;
+}
+.pass-stub span { display: block; font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase }
+.pass-stub strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 36px/1.2 var(--font-display) }
+.account-form { padding: 36px clamp(20px,3vw,38px) 30px; min-width: 0 }
+.account-title { margin: 0 22px 6px 0; font: 800 clamp(36px,4vw,48px)/1 var(--font-display); letter-spacing: -.02em }
+.account-close { position: absolute; z-index: 1; top: 10px; right: 10px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #262836; color: #d8dbe6 }
+.account-modes { display: flex; padding: 4px; background: #0e101a; border: 1px solid #313445; border-radius: 12px; margin-top: 20px }
+.account-modes button { position: relative; flex: 1; padding: 9px; font-weight: 800; font-size: 13px; color: #b5bacb }
+.account-modes button[aria-pressed=true] { color: white }
+.account-mode-indicator { position: absolute; inset: 0; border-radius: 8px; background: #323548; box-shadow: inset 0 -2px #c0fa47 }
+.account-form label { font-size: 12px }
+.account-form input { min-height: 44px; font-size: 16px }
+.account-form input:focus-visible { outline: 2px solid #c0fa47; outline-offset: 1px }
+.password-input { position: relative }
+.password-input input { padding-right: 44px }
+.password-input button { position: absolute; inset: 0 0 0 auto; width: 42px; display: grid; place-items: center; color: #c2c7d7 }
+.account-submit { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 46px; border-radius: 12px; padding: 0 16px; color: #142003; background: #c0fa47; font-size: 14px; font-weight: 800 }
+.account-submit:hover { background: #d1ff73 }
+.account-submit:disabled { opacity: .65 }
+@media (max-width: 639px) {
+  .fan-account { grid-template-columns: 1fr }
+  .fan-pass { min-height: 86px; flex-direction: row; align-items: end; padding: 14px 18px; background-position: center,50% 46% }
+  .pass-brand { padding: 0; align-self: flex-start; font-size: 17px }
+  .pass-brand .pulse-emblem { width: 24px }
+  .pass-brand .pulse-lettering > img { width: 83px }
+  .pass-ball { width: 80px; top: 4px; left: 45% }
+  .pass-stub { border: 0; border-radius: 5px; padding: 4px 9px; max-width: 45% }
+  .pass-stub strong { font-size: 18px }
+  .pass-stub span { font-size: 8px }
+  .account-form { padding: 18px }
+  .account-modes { margin-top: 12px }
+}
+
+@media (min-width: 1024px) {
+  .match-desk { display: grid; align-items: start; gap: clamp(20px,2vw,34px); grid-template-columns: minmax(0,1.55fr) minmax(345px,1fr) }
+  .match-coverage, .fan-tools { border-radius: 18px; overflow: hidden }
+  .match-coverage .studio-panel { border: 0; border-radius: 0; box-shadow: none }
+  .coverage-nav, .fan-tool-nav { min-height: 58px; border-bottom: 1px solid #323446; background: #181a26 }
+  .coverage-nav { display: flex; align-items: stretch; gap: 24px; padding-inline: 22px }
+  .coverage-nav button { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 2px; font-size: 14px; font-weight: 800; color: #b9bed1 }
+  .coverage-nav button[aria-pressed=true] { color: #d5ff90 }
+  .coverage-line { position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px 2px 0 0; background: #c5ff55 }
+  .match-coverage article { padding: 18px 22px }
+  .match-coverage .studio-panel > div:first-child.border-b { padding-inline: 22px }
+  .fan-tool-nav { padding: 8px }
+  .fan-tool-content > .studio-panel { border: none; border-radius: 0; box-shadow: none }
+  .fan-tool-content:has(.flex-1) { max-height: 420px }
+  .fan-tool-content .picks > div:last-child { padding: 20px }
+  .score-base { padding: 14px clamp(18px,2.3vw,36px) }
+  .match-info { padding-inline: clamp(18px,2.3vw,36px) }
+}
 .engine-drawer { width: min(100vw,448px); max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; color: inherit; background: #101229 }
 .engine-drawer[open] { animation: drawer-in .26s ease-out }
 @keyframes drawer-in { from { transform: translateX(100%) } }
@@ -243,11 +338,11 @@ article:focus { outline: 2px solid #fbbf24; outline-offset: -2px }
 article:focus-visible { scroll-margin-block: 80px }
 @media (max-width: 639px) {
   .delivery-strip { width: 100%; justify-content: space-between; gap: 2px }
+  .delivery-item { flex: 1; min-width: 0; gap: 2px }
   .delivery-strip button { min-width: 21px; flex: 1 }
   .delivery-strip button span { min-width: 21px; font-size: 10px; height: 23px; line-height: 23px }
   .delivery-strip .over-caption { margin: 0; font-size: 9px; letter-spacing: .04em }
   .over-caption strong { font-size: 14px }
-  .players { background: #101123f5 }
 }
 @media (max-width: 365px) {
   .delivery-strip { flex-wrap: wrap }
@@ -255,4 +350,22 @@ article:focus-visible { scroll-margin-block: 80px }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation: none !important }
+}
+.replay-story {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: 16px;
+  border: 1px solid #536841; border-radius: 16px; padding: 16px 20px;
+  background: linear-gradient(110deg,#202d23,#151a22 70%); color: #e8edf3;
+}
+.replay-story > svg { color: #c5ff55 }
+.replay-story h2 { font: 700 24px/1.15 var(--font-display) }
+.replay-story p { margin: 4px 0; font-size: 14px }
+.replay-story small { color: #abb8c4; font-size: 11px }
+.replay-story button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border-radius: 8px }
+.replay-jump { padding: 0 12px; background: #c5ff55; color: #17221b; font-size: 12px; font-weight: 800 }
+.replay-dismiss { grid-column: 4; width: 36px; color: #bdc8c0 }
+@media (max-width: 639px) {
+  .replay-story { grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 14px }
+  .replay-story > svg { display: none }
+  .replay-jump { grid-column: 1; justify-self: start }
+  .replay-dismiss { grid-column: 2; grid-row: 1; align-self: start }
 }

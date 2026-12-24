@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
-import { Radio, Sparkles } from 'lucide-react';
+import { MatchIcon } from './MatchIcon';
+import { Sparkles } from 'lucide-react';
 import type { BallEvent } from '../types';
 
 interface BallFeedProps {
@@ -20,10 +21,10 @@ export function BallFeed({ balls, highlightedSeq }: BallFeedProps) {
   const ordered = [...balls].reverse();
 
   return (
-    <div className="studio-panel flex flex-col rounded-2xl overflow-hidden lg:h-[710px]">
+    <div className="studio-panel flex flex-col rounded-2xl overflow-hidden lg:h-[430px]">
       <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5">
         <h2 className="font-display text-lg font-bold tracking-wide text-white uppercase">
-          <Radio size={18} /> Ball-by-Ball Commentary
+          <MatchIcon name="feed" size={21} /> Ball-by-Ball Commentary
         </h2>
         <span className="font-mono-num text-[11px] text-slate-400">
           {ordered.length} balls

@@ -54,7 +54,7 @@ export function PredictionsPanel({
     try {
       const res = await api.submitPrediction(scoreboard.id, targetInnings, targetOver, bucket);
       onPredicted(res.prediction);
-      setFeedback({ kind: 'ok', text: `Locked ${bucket} for Inn ${targetInnings}·Ov ${targetOver}` });
+      setFeedback({ kind: 'ok', text: `Your pick saved: ${bucket} · Inn ${targetInnings} Ov ${targetOver}` });
     } catch (err) {
       setFeedback({ kind: 'err', text: err instanceof ApiError ? err.message : 'Could not submit.' });
     } finally {
@@ -74,7 +74,7 @@ export function PredictionsPanel({
               tab === 'predict' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
             }`}
           >
-            Predict
+            My pick
           </button>
           <button
             type="button"
@@ -123,7 +123,7 @@ export function PredictionsPanel({
               <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-2.5 text-xs">
                 <span className="flex items-center gap-1.5 text-emerald-200">
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  Pick locked (I{targetInnings}·O{targetOver})
+                  Your pick saved (I{targetInnings}·O{targetOver})
                 </span>
                 <span className="font-mono-num font-extrabold text-white">{existingForTarget.bucket}</span>
               </div>

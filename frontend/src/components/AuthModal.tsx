@@ -1,16 +1,24 @@
-import { X } from 'lucide-react';
+import { PulseBrand } from './PulseBrand';
+import { ArrowUpRight, Eye, EyeOff, X } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import { api, ApiError, setStoredToken } from '../lib/api';
 import type { PublicUser } from '../types';
 
 interface AuthModalProps {
   open: boolean;
+  fixture?: string;
   onClose: () => void;
   onAuthenticated: (user: PublicUser) => void;
 }
 
-export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+export function AuthModal({ open, ...props }: AuthModalProps) {
+  return open ? <FanAccount {...props} /> : null;
+}
+
+function FanAccount({ fixture, onClose, onAuthenticated }: Omit<AuthModalProps, 'open'>) {
+  const [mode, setMode] = useState<'login' | 'signup'>('signup');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,12 +27,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!open) return;
     const el = dialog.current;
     el?.showModal();
     return () => el?.close();
-  }, [open]);
-  if (!open) return null;
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -46,41 +52,51 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
   }
 
   return (
-    <dialog ref={dialog} onCancel={onClose} aria-label="Sign in or sign up" className="auth-dialog">
-      <div className="glass-panel relative w-full max-w-sm rounded-2xl p-5">
+    <dialog ref={dialog} onCancel={onClose} aria-labelledby="account-title" className="auth-dialog">
+      <div className="fan-account">
+        <div className="fan-pass" aria-hidden="true">
+          <div className="pass-brand"><PulseBrand /></div>
+          <motion.img src="/delivery.svg" alt="" className="pass-ball"
+            initial={{ opacity: 0, rotate: -22, y: 16 }} animate={{ opacity: 1, rotate: 0, y: 0 }}
+            transition={{ duration: .42, ease: 'easeOut' }} />
+          <div className="pass-stub">
+            <span>Matchday fan pass</span>
+            <strong>{mode === 'signup' && name.trim() ? name.trim() : fixture || 'Match centre'}</strong>
+          </div>
+        </div>
+        <div className="account-form">
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-3 top-3 rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+          className="account-close"
           aria-label="Close modal"
         >
           <X className="h-4 w-4" />
         </button>
 
-        <h2 className="font-display text-2xl font-extrabold uppercase tracking-wide text-white">
-          {mode === 'login' ? 'Join the Stadium' : 'Create Fan Account'}
+        <h2 id="account-title" className="account-title">
+          {mode === 'login' ? 'Welcome back.' : 'Join the match.'}
         </h2>
-        <p className="text-xs text-slate-400 mt-0.5">
+        <p className="text-sm text-slate-400">
           {mode === 'login'
-            ? 'Predict overs, climb the leaderboard, and chat live.'
-            : 'New accounts are always created with the fan role.'}
+            ? 'Sign in to see your picks and points.'
+            : 'Call the next over and join the live fan chat.'}
         </p>
 
-        <div className="mt-4 grid grid-cols-2 rounded-xl bg-white/5 p-1 text-xs font-semibold">
+        <div className="account-modes" role="group" aria-label="Account access">
+          {(['signup', 'login'] as const).map(option => (
           <button
+            key={option}
             type="button"
-            onClick={() => { setMode('login'); setError(null); }}
-            className={`rounded-lg py-1.5 transition ${mode === 'login' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'}`}
+            disabled={busy}
+            aria-pressed={mode === option}
+            onClick={() => { setMode(option); setError(null); setPassword(''); setShowPassword(false); }}
           >
-            Log In
+            {mode === option && <motion.span className="account-mode-indicator" layoutId="account-mode"
+              transition={{ type: 'spring', stiffness: 450, damping: 36 }} />}
+            <span className="relative">{option === 'signup' ? 'Sign up' : 'Sign in'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => { setMode('signup'); setError(null); }}
-            className={`rounded-lg py-1.5 transition ${mode === 'signup' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'}`}
-          >
-            Sign Up
-          </button>
+          ))}
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
@@ -89,7 +105,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
               <label className="block text-[11px] font-semibold text-slate-300 mb-1" htmlFor="fan-name">Display Name</label>
               <input
                 type="text" id="fan-name" autoComplete="name"
-                required
+                required maxLength={80} pattern=".*\S.*"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Viratian"
@@ -101,7 +117,7 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             <label className="block text-[11px] font-semibold text-slate-300 mb-1" htmlFor="fan-email">Email</label>
             <input
               type="email" id="fan-email" autoComplete="email"
-              required
+              required maxLength={180}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -110,15 +126,20 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-300 mb-1" htmlFor="fan-password">Password</label>
-            <input
-              type="password" id="fan-password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            <div className="password-input"><input
+              type={showPassword ? 'text' : 'password'} id="fan-password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               required
-              minLength={6}
+              minLength={mode === 'signup' ? 6 : 1} maxLength={mode === 'signup' ? 128 : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••"
+              placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
               className="w-full rounded-xl border border-white/12 bg-slate-950/70 px-3 py-2 text-xs text-white focus:border-emerald-400/60 focus:outline-none"
             />
+              <button type="button" onClick={() => setShowPassword(value => !value)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -127,14 +148,16 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
             </div>
           )}
 
-          <button
+          <motion.button whileTap={{ scale: .985 }}
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            className="account-submit"
           >
-            {busy ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
-          </button>
+            {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create fan account'}
+            <ArrowUpRight size={18} aria-hidden="true" />
+          </motion.button>
         </form>
+        </div>
       </div>
     </dialog>
   );

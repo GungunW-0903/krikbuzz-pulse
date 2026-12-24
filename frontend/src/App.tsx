@@ -1,13 +1,9 @@
 import { Stadium } from './components/Stadium';
 import { motion } from 'framer-motion';
-import {
-  BarChart3,
-  MessageSquare,
-  Radio,
-  Sparkles,
-  Trophy,
-  WifiOff,
-} from 'lucide-react';
+import { WifiOff } from 'lucide-react';
+import { addRecoveredBall, type ReplayRecap } from './lib/replayRecap';
+import { ReplayRecapCard } from './components/ReplayRecapCard';
+import { MatchIcon } from './components/MatchIcon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from './lib/offlineStore';
@@ -78,6 +74,8 @@ export function App() {
     return () => query.removeEventListener('change', update);
   }, []);
   const [mobileTab, setMobileTab] = useState<MobileTab>('feed');
+  const [deskView, setDeskView] = useState<'feed' | 'charts'>('feed');
+  const [desktopRailTab, setDesktopRailTab] = useState<'predict' | 'chat' | 'ask'>('predict');
   const [authOpen, setAuthOpen] = useState(false);
   const [engineOpen, setEngineOpen] = useState(false);
   const [highlightedSeq, setHighlightedSeq] = useState<number | null>(null);
@@ -112,7 +110,10 @@ export function App() {
   }, []);
 
   const [ready, setReady] = useState(false);
-  const [recovery, setRecovery] = useState<number | null>(null);
+  const [recovery, setRecovery] = useState<ReplayRecap | null>(null);
+  const pendingRecap = useRef<ReplayRecap | null>(null);
+  const hasWatched = useRef(false);
+  const lastPlay = useRef<{ cycle: number; innings: number } | null>(null);
   useEffect(() => {
     if (!scoreboard || offlineBanner) return;
     void saveOfflineSnapshot({
@@ -135,17 +136,22 @@ export function App() {
       setChatMessages(chatRes.messages);
       setLeaderboard(lbRes.leaderboard);
       // Resume at the snapshot boundary. Any balls fetched concurrently are deduplicated.
-      lastSeqRef.current = Math.max(lastSeqRef.current, matchRes.match.lastSeq);
+      if (!wsClientRef.current && matchRes.match.lastSeq >= lastSeqRef.current) {
+        lastSeqRef.current = matchRes.match.lastSeq;
+        lastPlay.current = { cycle: matchRes.match.cycle, innings: matchRes.match.currentInnings };
+      }
       setError(null);
       setOfflineBanner(false);
       setReady(true);
     } catch {
       // Offline PWA fallback: hydrate immediately from IndexedDB!
       const cached = await loadOfflineSnapshot(MATCH_ID);
-      if (cached && cached.lastSeq >= lastSeqRef.current) {
+      if (!wsClientRef.current && cached && cached.lastSeq >= lastSeqRef.current) {
         setScoreboard(cached.scoreboard);
         setBalls(cached.balls);
         lastSeqRef.current = cached.lastSeq;
+        lastPlay.current = { cycle: cached.scoreboard.cycle, innings: cached.scoreboard.currentInnings };
+        hasWatched.current = true;
         setReady(true);
         setOfflineBanner(true);
         setError(null);
@@ -204,17 +210,19 @@ export function App() {
 
   // Handle incoming native WebSocket frames
   const handleWsMessage = useCallback(
-    (msg: Record<string, unknown>) => {
+    (msg: Record<string, unknown>, catchingUp: boolean) => {
       const type = msg.type;
 
       if (type === 'connected') {
         if (typeof msg.instanceId === 'string') setInstanceId(msg.instanceId);
         setOfflineBanner(false);
         const recovered = Number(msg.replayedCount ?? 0);
-        if (recovered > 0) {
-          setRecovery(recovered);
+        if (pendingRecap.current || recovered > 0) {
+          if (pendingRecap.current) setRecovery(pendingRecap.current);
+          pendingRecap.current = null;
           void hydrateMatch();
         }
+        hasWatched.current = true;
 
         // Complete 8s Chaos Replay Lab proof report!
         if (chaosRef.current.active && chaosRef.current.reconnectStartedAt > 0) {
@@ -263,6 +271,11 @@ export function App() {
         if (chaosRef.current.active && chaosRef.current.reconnectStartedAt > 0) {
           chaosRef.current.capturedSeqs.push(ball.seq);
         }
+        if (ball.seq <= lastSeqRef.current) return;
+        if (catchingUp && hasWatched.current) {
+          pendingRecap.current = addRecoveredBall(pendingRecap.current, ball, lastPlay.current);
+        }
+        lastPlay.current = { cycle: ball.cycle, innings: ball.innings };
 
         if (!replayed && ball.emittedAt) {
           const latency = Math.max(1, Date.now() - Date.parse(ball.emittedAt));
@@ -276,7 +289,7 @@ export function App() {
         });
 
         // Trigger kinetic broadcast flash banner on big moments (live only)
-        if (!replayed) {
+        if (!replayed && !catchingUp) {
           if (ball.isWicket) {
             setFlashEvent({
               id: ball.seq,
@@ -357,7 +370,7 @@ export function App() {
         showToast(`New match · Cycle #${msg.cycle}`);
         setMyPredictions([]);
         setLeaderboard([]);
-        setBalls([]);
+        setBalls(prev => prev.filter(ball => ball.cycle === msg.cycle));
       }
     },
     [hydrateMatch, showToast, user]
@@ -379,12 +392,6 @@ export function App() {
       wsClientRef.current = null;
     };
   }, [handleWsMessage, ready]);
-
-  useEffect(() => {
-    if (!recovery) return;
-    const timer = setTimeout(() => setRecovery(null), 5500);
-    return () => clearTimeout(timer);
-  }, [recovery]);
 
   // Clear flash banner after wipe animation completes
   useEffect(() => {
@@ -409,10 +416,12 @@ export function App() {
       if (e.key === '/') {
         e.preventDefault();
         setMobileTab('ask');
+        setDesktopRailTab('ask');
         setTimeout(() => document.getElementById('ask-input')?.focus(), 50);
       } else if (e.key.toLowerCase() === 'c') {
         e.preventDefault();
         setMobileTab('chat');
+        setDesktopRailTab('chat');
         setTimeout(() => document.getElementById('chat-input')?.focus(), 50);
       } else if (e.key.toLowerCase() === 'e') {
         e.preventDefault();
@@ -425,6 +434,7 @@ export function App() {
 
   const handleJumpToSeq = useCallback((seq: number) => {
     setMobileTab('feed');
+    setDeskView('feed');
     setHighlightedSeq(seq);
     setTimeout(() => {
       const article = document.getElementById(`ball-seq-${seq}`);
@@ -525,19 +535,18 @@ export function App() {
         </div>
       )}
 
-      {recovery && !offlineBanner && (
-        <motion.div role="status" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
-          className="fixed left-1/2 -translate-x-1/2 bottom-20 z-40 flex gap-2 items-center bg-emerald-400 text-slate-950 py-2 px-4 rounded-full text-xs font-bold shadow-lg whitespace-nowrap">
-          <Radio size={16} /> Back live · {recovery} {recovery === 1 ? 'ball' : 'balls'} recovered
-        </motion.div>
-      )}
       {toast && (
         <div role="status" className="fixed bottom-20 lg:bottom-5 right-4 z-40 rounded-xl border border-emerald-400/35 bg-[#0A1322]/95 px-4 py-2.5 text-xs font-medium text-emerald-100 shadow-2xl backdrop-blur-xl animate-pop-in">
           {toast}
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 sm:px-5 space-y-4">
+      <main className="match-page mx-auto w-full max-w-[1680px] flex-1">
+        {recovery && !offlineBanner && scoreboard && (
+          <ReplayRecapCard recap={recovery}
+            canJump={balls.some(ball => ball.seq === recovery.highlight.seq)}
+            onJump={handleJumpToSeq} onDismiss={() => setRecovery(null)} />
+        )}
         {loading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading live match">
             <div className="h-56 rounded-2xl shimmer-bar" />
@@ -578,37 +587,100 @@ export function App() {
 
               <InningsSummaryBanner summaries={scoreboard.summaries} />
 
-              {/* Desktop Symmetrical 3-Column Studio Control Room Grid */}
               {desktop ? (
-              <div className="console hidden lg:grid lg:grid-cols-[1.08fr_1.15fr_0.95fr] gap-4 items-stretch">
-                {/* Left Column: Live Ball-by-Ball Feed */}
-                <BallFeed balls={balls} highlightedSeq={highlightedSeq} />
-
-                {/* Center Column: Tabbed Analytics + Voice Ask AI (Both Visible Above the Fold!) */}
-                <div className="flex flex-col gap-4 lg:h-[710px] min-w-0">
-                  <ChartsPanel scoreboard={scoreboard} onJumpToSeq={handleJumpToSeq} />
-                  <div className="flex-1 min-h-0 flex flex-col">
-                    <AskPanel matchId={MATCH_ID} onJumpToSeq={handleJumpToSeq} />
+              <div className="console match-desk">
+                <section className="match-coverage studio-panel" aria-label="Match coverage">
+                  <div className="coverage-nav" role="group" aria-label="Coverage view">
+                    {(['feed', 'charts'] as const).map(view => (
+                      <button type="button" key={view} aria-pressed={deskView === view} onClick={() => setDeskView(view)}>
+                        <MatchIcon name={view} />
+                        {view === 'feed' ? 'Live feed' : 'Analysis'}
+                        {deskView === view && <motion.span layoutId="coverage-line" className="coverage-line"
+                          transition={{ type: 'spring', stiffness: 450, damping: 36 }} />}
+                      </button>
+                    ))}
                   </div>
-                </div>
+                  <div hidden={deskView !== 'feed'}>
+                  <BallFeed balls={balls} highlightedSeq={highlightedSeq} />
+                  </div>
+                  <div hidden={deskView !== 'charts'}>
+                  <ChartsPanel scoreboard={scoreboard} onJumpToSeq={handleJumpToSeq} />
+                  </div>
+                </section>
 
-                {/* Right Column: Predictions + Leaderboard + Fan Chat Cleanly Aligned */}
-                <div className="flex flex-col gap-4 lg:h-[710px] min-w-0 min-h-0">
-                  <PredictionsPanel
-                    scoreboard={scoreboard}
-                    user={user}
-                    myPredictions={myPredictions}
-                    leaderboard={leaderboard}
-                    onPredicted={(p) => setMyPredictions((prev) => [p, ...prev])}
-                    onRequireAuth={() => setAuthOpen(true)}
-                  />
-                  <ChatPanel
-                    matchId={MATCH_ID}
-                    messages={chatMessages}
-                    user={user}
-                    onRequireAuth={() => setAuthOpen(true)}
-                  />
-                </div>
+                <aside
+                  className="fan-tools studio-panel"
+                  aria-label="Interactive match tools"
+                >
+                  <div
+                    className="fan-tool-nav grid grid-cols-3 gap-1"
+                    role="group"
+                    aria-label="Match tools"
+                  >
+                    {(
+                      [
+                        { id: 'predict', label: 'Predict' },
+                        { id: 'chat', label: 'Chat' },
+                        { id: 'ask', label: 'Ask AI' },
+                      ] as const
+                    ).map(({ id, label }) => {
+                      const active = desktopRailTab === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDesktopRailTab(id)}
+                          className={`relative flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-extrabold tracking-wide uppercase transition ${
+                            active
+                              ? 'text-slate-950'
+                              : 'text-slate-300 hover:bg-white/[0.05] hover:text-white'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="rail-active-tab"
+                              className="absolute inset-0 rounded-xl bg-emerald-400"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            />
+                          )}
+                          <MatchIcon name={id} className="relative z-10" />
+                          <span className="relative z-10">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <motion.div
+                    key={desktopRailTab}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="fan-tool-content flex flex-col"
+                  >
+                    {desktopRailTab === 'predict' && (
+                      <PredictionsPanel
+                        scoreboard={scoreboard}
+                        user={user}
+                        myPredictions={myPredictions}
+                        leaderboard={leaderboard}
+                        onPredicted={(p) => setMyPredictions((prev) => [p, ...prev])}
+                        onRequireAuth={() => setAuthOpen(true)}
+                      />
+                    )}
+                    {desktopRailTab === 'chat' && (
+                      <ChatPanel
+                        matchId={MATCH_ID}
+                        messages={chatMessages}
+                        user={user}
+                        onRequireAuth={() => setAuthOpen(true)}
+                      />
+                    )}
+                    {desktopRailTab === 'ask' && (
+                      <AskPanel matchId={MATCH_ID} onJumpToSeq={handleJumpToSeq} />
+                    )}
+                  </motion.div>
+                </aside>
               </div>
 
               ) : (
@@ -648,13 +720,13 @@ export function App() {
       >
         {(
           [
-            { id: 'feed', label: 'Feed', Icon: Radio },
-            { id: 'charts', label: 'Charts', Icon: BarChart3 },
-            { id: 'predict', label: 'Predict', Icon: Trophy },
-            { id: 'chat', label: 'Chat', Icon: MessageSquare },
-            { id: 'ask', label: 'Ask AI', Icon: Sparkles },
+            { id: 'feed', label: 'Feed' },
+            { id: 'charts', label: 'Charts' },
+            { id: 'predict', label: 'Predict' },
+            { id: 'chat', label: 'Chat' },
+            { id: 'ask', label: 'Ask AI' },
           ] as const
-        ).map(({ id, label, Icon }) => {
+        ).map(({ id, label }) => {
           const active = mobileTab === id;
           return (
             <button
@@ -667,7 +739,9 @@ export function App() {
               aria-current={active ? 'page' : undefined}
             >
               {active && <motion.span layoutId="active-tab" className="absolute top-0 h-0.5 w-10 bg-emerald-400" />}
-              <Icon className="h-4 w-4" />
+              <motion.span animate={{ y: active ? -2 : 0 }} transition={{ type: 'spring', stiffness: 400, damping: 28 }}>
+                <MatchIcon name={id} size={19} />
+              </motion.span>
               <span>{label}</span>
             </button>
           );
@@ -682,10 +756,15 @@ export function App() {
         chaosCountdown={chaosCountdown}
         chaosReport={chaosReport}
         onRunChaosReplay={handleRunChaosReplay}
+        onViewRecap={recovery && !offlineBanner && recovery.last.seq === chaosReport?.reconnectedAtSeq ? () => {
+          setEngineOpen(false);
+          requestAnimationFrame(() => document.getElementById('replay-recap')?.focus());
+        } : undefined}
       />
 
       <AuthModal
         open={authOpen}
+        fixture={scoreboard ? `${scoreboard.teamAShort} / ${scoreboard.teamBShort}` : undefined}
         onClose={() => setAuthOpen(false)}
         onAuthenticated={(u) => {
           setUser(u);

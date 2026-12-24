@@ -34,7 +34,7 @@ export function Stadium({ event }: { event?: Highlight | null }) {
   const moment = event && !still ? moments[event.kind] : null;
   return (
     <div className="stadium" aria-hidden="true">
-      <div className="beams"><i /><i /></div>
+      {moment && <div className="beams"><i /><i /></div>}
       <motion.div className="delivery"
         initial={still ? false : { x: 110, rotate: 95, opacity: 0 }}
         animate={{ x: 0, rotate: 0, opacity: 1 }}
@@ -51,9 +51,7 @@ export function Stadium({ event }: { event?: Highlight | null }) {
             rotate: [0, moment.turn, moment.turn, 0], scale: [1, .52, .52, 1],
           } : undefined}
           transition={{ duration: 2.12, times: [0, .18, .8, 1], ease: 'easeOut' }}>
-          <motion.img src="/delivery.svg" alt=""
-            animate={still ? undefined : { y: [0, -7, 0], rotate: [-4, 3, -4] }}
-            transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }} />
+          <img src="/delivery.svg" alt="" />
         </motion.div>
         {moment && event && <Celebration key={'effect-' + event.id} kind={event.kind} />}
       </motion.div>

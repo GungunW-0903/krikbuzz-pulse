@@ -8,6 +8,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { PulseBrand } from './PulseBrand';
 import type { PublicUser } from '../types';
 import type { WsConnectionState } from '../lib/wsClient';
 
@@ -42,26 +43,8 @@ export function BroadcastHeader({
 
   return (
     <header className="masthead sticky top-0 z-30 border-b border-white/10 bg-[#050911]/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-        {/* Brand mark */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <img src="/icon.svg" alt="" className="brand-mark" />
-          <div className="leading-none min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="wordmark font-display text-2xl font-extrabold tracking-wide text-white uppercase">
-                Krikbuzz <span className="text-emerald-400">Pulse</span>
-              </span>
-            </div>
-            <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-medium tracking-[0.14em] text-slate-400 uppercase mt-0.5">
-              <span>Broadcast Control Room</span>
-              <span aria-hidden="true" className={isLive ? 'signal transmitting' : 'signal'}>
-                <i /><i /><i /><i /><i />
-              </span>
-              <span className="text-slate-600">•</span>
-              <span className="font-mono-num text-emerald-400/90">{instanceId}</span>
-            </div>
-          </div>
-        </div>
+      <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
+        <PulseBrand />
 
         {/* Live Telemetry & Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -75,7 +58,7 @@ export function BroadcastHeader({
                   : 'border-red-500/35 bg-red-500/10 text-red-300'
             }`}
             aria-live="polite"
-            title="WebSocket connection status"
+            title={`WebSocket connection ? ${instanceId}`}
           >
             {isLive ? (
               <>
@@ -156,7 +139,7 @@ export function BroadcastHeader({
               onClick={onOpenAuth}
               className="sign-in rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
             >
-              Sign In
+              Join match
             </button>
           )}
         </div>

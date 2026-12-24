@@ -1,3 +1,4 @@
+import { LivePlayerCard } from './LivePlayerCard';
 import { motion } from 'framer-motion';
 import { Stadium } from './Stadium';
 import { Flame, MapPin, Radio, ShieldAlert, Zap } from 'lucide-react';
@@ -91,7 +92,7 @@ export function ScoreboardHero({
               }`}
             >
               <Zap className="h-3 w-3 fill-current" />
-              {flashEvent.label} · {flashEvent.sub}
+              {flashEvent.sub}
             </span>
           )}
           <span className="font-mono-num text-slate-400">
@@ -163,52 +164,7 @@ export function ScoreboardHero({
           </div>
         </div>
 
-        <div className="players text-xs">
-          <div className="space-y-1.5 min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
-              At Crease
-            </div>
-            {[scoreboard.striker, scoreboard.nonStriker].map((b, i) =>
-              b ? (
-                <div key={`${b.name}-${i}`} className="flex items-center justify-between gap-2">
-                  <span className={`truncate font-medium ${b.onStrike ? 'text-white' : 'text-slate-400'}`}>
-                    {b.name}
-                    {b.onStrike && <span className="ml-1 text-emerald-400">*</span>}
-                  </span>
-                  <span className="font-mono-num shrink-0 text-slate-200">
-                    <strong>{b.runs}</strong>
-                    <span className="text-slate-500 ml-0.5">({b.balls})</span>
-                  </span>
-                </div>
-              ) : (
-                <div key={i} className="text-slate-600">—</div>
-              )
-            )}
-          </div>
-
-          <div className="space-y-1.5 min-w-0 border-l border-white/[0.06] pl-4">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
-              Bowling
-            </div>
-            {scoreboard.currentBowler ? (
-              <>
-                <div className="truncate font-medium text-white">
-                  {scoreboard.currentBowler.name}
-                </div>
-                <div className="font-mono-num text-emerald-300">
-                  <strong>{scoreboard.currentBowler.wickets}/{scoreboard.currentBowler.runs}</strong>
-                  <span className="text-slate-400 ml-1">({scoreboard.currentBowler.oversDisplay})</span>
-                </div>
-                <div className="text-[10px] text-slate-400">
-                  Econ <span className="font-mono-num text-slate-200">{scoreboard.currentBowler.economy.toFixed(1)}</span>
-                </div>
-              </>
-            ) : (
-              <div className="text-slate-600">—</div>
-            )}
-          </div>
-        </div>
-
+        <LivePlayerCard scoreboard={scoreboard} />
       </div>
       <div className="score-base">
         <div className="recent min-w-0">
@@ -217,20 +173,27 @@ export function ScoreboardHero({
               <strong>{currentOver?.runs ?? 0} {currentOver?.runs === 1 ? 'run' : 'runs'}</strong>
             </span>
             {recent.length === 0 && <span className="text-xs text-slate-400">Waiting for the first ball…</span>}
-            {recent.map((ball, i) => (
-              <motion.button type="button" key={ball.seq}
-                aria-label={`Delivery ${ball.seq}, over ${ball.oversDisplay}, ${ball.isWicket ? 'wicket' : ball.label + ' runs'}. Go to commentary`}
-                title={`${ball.oversDisplay} · ${ball.bowler} to ${ball.striker} · ${ball.label}`}
-                onClick={() => onJumpToSeq(ball.seq)}
-                initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }}
-                className={ball.over === scoreboard.startedOver ? 'this-over' : ''}>
-                <i style={{ height: ball.isWicket ? 17 : 3 + Math.min(ball.totalRuns, 7) * 2 }}
-                  className={pillColor(ball.label)} />
-                <span className={pillColor(ball.label) + (i === recent.length - 1 ? ' ring-2 ring-white/60' : '')}>
-                  {ball.label}
-                </span>
-              </motion.button>
-            ))}
+            {recent.map((ball, i) => {
+              const isThisOver = ball.over === scoreboard.startedOver;
+              const prevIsOldOver = i > 0 && recent[i - 1].over !== scoreboard.startedOver && isThisOver;
+              return (
+                <div key={ball.seq} className="delivery-item">
+                  {prevIsOldOver && <span className="over-divider" aria-hidden="true" />}
+                  <motion.button type="button"
+                    aria-label={`Delivery ${ball.seq}, over ${ball.oversDisplay}, ${ball.isWicket ? 'wicket' : ball.label + ' runs'}. Go to commentary`}
+                    title={`${ball.oversDisplay} · ${ball.bowler} to ${ball.striker} · ${ball.label}`}
+                    onClick={() => onJumpToSeq(ball.seq)}
+                    initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} whileHover={{ y: -3 }}
+                    className={isThisOver ? 'this-over' : ''}>
+                    <i style={{ height: ball.isWicket ? 17 : 3 + Math.min(ball.totalRuns, 7) * 2 }}
+                      className={pillColor(ball.label)} />
+                    <span className={pillColor(ball.label) + (i === recent.length - 1 ? ' ring-2 ring-white/60' : '')}>
+                      {ball.label}
+                    </span>
+                  </motion.button>
+                </div>
+              );
+            })}
           </div>
 
           {scoreboard.turningPoint && (
