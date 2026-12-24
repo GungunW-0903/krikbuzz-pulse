@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { CheckCircle2, Clock, Lock, Trophy } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { LeaderboardEntry, MatchScoreboard, PredictionBucket, PredictionDTO, PublicUser } from '../types';
 
@@ -39,6 +39,10 @@ export function PredictionsPanel({
     targetOver !== null
       ? myPredictions.find((p) => p.innings === targetInnings && p.over === targetOver)
       : undefined;
+
+  useEffect(() => {
+    setFeedback(null);
+  }, [scoreboard.cycle, targetInnings, targetOver]);
 
   async function handleSubmit(bucket: PredictionBucket) {
     setFeedback(null);

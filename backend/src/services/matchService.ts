@@ -1,7 +1,7 @@
 import type { Ball, InningsSummary, Match, User } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { env } from '../config/env.js';
-import { logWarn } from '../lib/logger.js';
+import { logInfo, logWarn } from '../lib/logger.js';
 import { sendWicketPushAlerts } from '../lib/push.js';
 import { telemetry } from '../lib/telemetry.js';
 import {
@@ -12,7 +12,12 @@ import {
   generateDelivery,
   type ForcedDeliveryEvent,
 } from '../domain/cricket.js';
-import { bucketForRuns, rankLeaderboard, scorePrediction } from '../domain/predictions.js';
+import {
+  bucketForRuns,
+  findSettleableOvers,
+  rankLeaderboard,
+  scorePrediction,
+} from '../domain/predictions.js';
 import { DEMO_MATCH_ID, TEAM_AUSTRALIA, TEAM_INDIA } from '../domain/teams.js';
 import type {
   BallEvent,
@@ -216,32 +221,12 @@ export async function getMatchLeaderboard(matchId: string): Promise<LeaderboardE
   );
 }
 
-async function settleOverPredictions(
+async function broadcastSettledLeaderboard(
   matchId: string,
-  cycle: number,
   innings: number,
   over: number,
   actualRuns: number
 ): Promise<void> {
-  const pending = await prisma.prediction.findMany({
-    where: { matchId, cycle, innings, over, settledAt: null },
-  });
-  if (pending.length === 0) return;
-
-  const now = new Date();
-  await prisma.$transaction(
-    pending.map((p) =>
-      prisma.prediction.update({
-        where: { id: p.id },
-        data: {
-          actual: actualRuns,
-          points: scorePrediction(p.bucket as PredictionBucket, actualRuns),
-          settledAt: now,
-        },
-      })
-    )
-  );
-
   const leaderboard = await getMatchLeaderboard(matchId);
   await broadcastMatchEvent(matchId, {
     type: 'leaderboard',
@@ -254,6 +239,84 @@ async function settleOverPredictions(
       bucket: bucketForRuns(actualRuns),
     },
   });
+}
+
+async function settleOverPredictions(
+  matchId: string,
+  cycle: number,
+  innings: number,
+  over: number,
+  actualRuns: number
+): Promise<number> {
+  const pending = await prisma.prediction.findMany({
+    where: { matchId, cycle, innings, over, settledAt: null },
+  });
+  if (pending.length === 0) return 0;
+
+  const now = new Date();
+  let settledCount = 0;
+  await prisma.$transaction(async (tx) => {
+    for (const p of pending) {
+      const updated = await tx.prediction.updateMany({
+        where: { id: p.id, settledAt: null },
+        data: {
+          actual: actualRuns,
+          points: scorePrediction(p.bucket as PredictionBucket, actualRuns),
+          settledAt: now,
+        },
+      });
+      settledCount += updated.count;
+    }
+  });
+
+  if (settledCount > 0) {
+    await broadcastSettledLeaderboard(matchId, innings, over, actualRuns);
+  }
+  return settledCount;
+}
+
+/**
+ * Startup crash-recovery sweep: settles any pending prediction whose over is
+ * already finished (e.g. if a previous process crashed between ball commit and
+ * leaderboard broadcast, or before an upgrade introduced transactional settlement).
+ */
+export async function recoverPendingPredictionSettlements(): Promise<number> {
+  const matches = await prisma.match.findMany({
+    select: { id: true, cycle: true, currentInnings: true, status: true },
+  });
+
+  let totalSettled = 0;
+  for (const m of matches) {
+    const unsettled = await prisma.prediction.findMany({
+      where: { matchId: m.id, settledAt: null },
+      select: { cycle: true, innings: true, over: true },
+    });
+    if (unsettled.length === 0) continue;
+
+    const targetCycles = Array.from(new Set(unsettled.map((p) => p.cycle)));
+    const balls = await prisma.ball.findMany({
+      where: { matchId: m.id, cycle: { in: targetCycles } },
+      select: { cycle: true, innings: true, over: true, totalRuns: true, isLegal: true },
+    });
+
+    const settleable = findSettleableOvers({
+      currentCycle: m.cycle,
+      currentInnings: m.currentInnings,
+      status: m.status,
+      balls,
+      unsettled,
+    });
+
+    for (const s of settleable) {
+      const count = await settleOverPredictions(m.id, s.cycle, s.innings, s.over, s.actualRuns);
+      totalSettled += count;
+    }
+  }
+
+  if (totalSettled > 0) {
+    logInfo('predictions', `Recovered ${totalSettled} unsettled prediction(s) on startup`);
+  }
+  return totalSettled;
 }
 
 async function persistAndBroadcastSummary(matchId: string, cycle: number, innings: number): Promise<void> {
@@ -371,7 +434,7 @@ export async function advanceMatchOneStep(
 
   // Atomic Postgres transaction: increment Match.lastSeq + insert Ball + insert CommentaryJob outbox row
   const txStart = performance.now();
-  const { ballRow, commitMs } = await prisma.$transaction(async (tx) => {
+  const { ballRow, commitMs, settledCount, overRunsForSettlement } = await prisma.$transaction(async (tx) => {
     const updatedMatch = await tx.match.update({
       // Reject a stale simulator/admin write instead of scoring the same ball twice.
       where: { id: matchId, lastSeq: match.lastSeq },
@@ -436,7 +499,40 @@ export async function advanceMatchOneStep(
       },
     });
 
-    return { ballRow: createdBall, commitMs: elapsed };
+    // Crash-safe atomic prediction settlement INSIDE the same DB transaction as the
+    // final legal ball / innings-ending delivery (so a SIGKILL after commit never loses points!).
+    let settledCount = 0;
+    let overRunsForSettlement: number | null = null;
+    if (completedInnings !== null || (delivery.isLegal && newLegalBalls % 6 === 0)) {
+      overRunsForSettlement =
+        inningsBalls
+          .filter((b) => b.over === overNumber)
+          .reduce((sum, b) => sum + b.totalRuns, 0) + delivery.totalRuns;
+
+      const pendingPreds = await tx.prediction.findMany({
+        where: {
+          matchId,
+          cycle: activeMatch.cycle,
+          innings: activeMatch.currentInnings,
+          over: overNumber,
+          settledAt: null,
+        },
+      });
+      const now = new Date();
+      for (const p of pendingPreds) {
+        const res = await tx.prediction.updateMany({
+          where: { id: p.id, settledAt: null },
+          data: {
+            actual: overRunsForSettlement,
+            points: scorePrediction(p.bucket as PredictionBucket, overRunsForSettlement),
+            settledAt: now,
+          },
+        });
+        settledCount += res.count;
+      }
+    }
+
+    return { ballRow: createdBall, commitMs: elapsed, settledCount, overRunsForSettlement };
   }).catch(error => {
     if (error.code === 'P2025') {
       throw Object.assign(new Error('Match advanced concurrently. Retry this delivery.'), { statusCode: 409 });
@@ -468,14 +564,10 @@ export async function advanceMatchOneStep(
   // Trigger non-blocking async workers after ball broadcast
   nudgeCommentaryWorker();
 
-  // Over completion -> settle predictions atomically & broadcast leaderboard
-  if (completedInnings !== null || (delivery.isLegal && newLegalBalls % 6 === 0)) {
-    const overRuns =
-      inningsBalls
-        .filter((b) => b.over === overNumber)
-        .reduce((sum, b) => sum + b.totalRuns, 0) + delivery.totalRuns;
-    void settleOverPredictions(matchId, activeMatch.cycle, activeMatch.currentInnings, overNumber, overRuns)
-      .catch(error => logWarn('predictions', 'Settlement failed', { matchId, overNumber, error: String(error) }));
+  // Leaderboard broadcast after atomic in-transaction settlement (non-blocking)
+  if (settledCount > 0 && overRunsForSettlement !== null) {
+    void broadcastSettledLeaderboard(matchId, activeMatch.currentInnings, overNumber, overRunsForSettlement)
+      .catch(error => logWarn('predictions', 'Leaderboard broadcast failed', { matchId, overNumber, error: String(error) }));
   }
 
   // Wicket -> fire Web Push notifications asynchronously (Bonus feature!)

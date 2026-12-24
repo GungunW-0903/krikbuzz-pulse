@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bucketForRuns,
+  findSettleableOvers,
   isOverLocked,
   rankLeaderboard,
   scorePrediction,
@@ -63,5 +64,54 @@ describe('predictions domain rules (M4)', () => {
     expect(ranked[0].rank).toBe(1);
     expect(ranked[0].points).toBe(20);
     expect(ranked[1].points).toBe(13);
+  });
+
+  it('identifies settleable completed overs and excludes in-progress overs on recovery', () => {
+    const balls = [
+      // Cycle 2, Inn 1, Over 1: 6 legal balls + 1 wide = 10 total runs (complete!)
+      { cycle: 2, innings: 1, over: 1, totalRuns: 1, isLegal: true },
+      { cycle: 2, innings: 1, over: 1, totalRuns: 1, isLegal: false },
+      { cycle: 2, innings: 1, over: 1, totalRuns: 4, isLegal: true },
+      { cycle: 2, innings: 1, over: 1, totalRuns: 0, isLegal: true },
+      { cycle: 2, innings: 1, over: 1, totalRuns: 2, isLegal: true },
+      { cycle: 2, innings: 1, over: 1, totalRuns: 1, isLegal: true },
+      { cycle: 2, innings: 1, over: 1, totalRuns: 1, isLegal: true },
+      // Cycle 2, Inn 1, Over 2: only 5 legal balls (in progress!)
+      { cycle: 2, innings: 1, over: 2, totalRuns: 2, isLegal: true },
+      { cycle: 2, innings: 1, over: 2, totalRuns: 0, isLegal: true },
+      { cycle: 2, innings: 1, over: 2, totalRuns: 1, isLegal: true },
+      { cycle: 2, innings: 1, over: 2, totalRuns: 4, isLegal: true },
+      { cycle: 2, innings: 1, over: 2, totalRuns: 0, isLegal: true },
+      // Cycle 1, Inn 2, Over 4: shortened past cycle (superseded -> settleable!)
+      { cycle: 1, innings: 2, over: 4, totalRuns: 6, isLegal: true },
+      { cycle: 1, innings: 2, over: 4, totalRuns: 1, isLegal: true },
+    ];
+
+    const result = findSettleableOvers({
+      currentCycle: 2,
+      currentInnings: 1,
+      status: 'live',
+      balls,
+      unsettled: [
+        { cycle: 2, innings: 1, over: 1 },
+        { cycle: 2, innings: 1, over: 2 },
+        { cycle: 1, innings: 2, over: 4 },
+      ],
+    });
+
+    expect(result).toEqual([
+      { cycle: 2, innings: 1, over: 1, actualRuns: 10 },
+      { cycle: 1, innings: 2, over: 4, actualRuns: 7 },
+    ]);
+
+    // When match ends early via innings_break, the 5-ball over becomes settleable
+    const earlyEnd = findSettleableOvers({
+      currentCycle: 2,
+      currentInnings: 1,
+      status: 'innings_break',
+      balls,
+      unsettled: [{ cycle: 2, innings: 1, over: 2 }],
+    });
+    expect(earlyEnd).toEqual([{ cycle: 2, innings: 1, over: 2, actualRuns: 7 }]);
   });
 });

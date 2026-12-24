@@ -16,7 +16,10 @@ import { chatRouter } from './routes/chat.js';
 import { askRouter } from './routes/ask.js';
 import { pushRouter } from './routes/push.js';
 import { telemetryRouter } from './routes/telemetry.js';
-import { ensureBootstrapData } from './services/matchService.js';
+import {
+  ensureBootstrapData,
+  recoverPendingPredictionSettlements,
+} from './services/matchService.js';
 import { closeWsHub, initWsHub } from './realtime/wsHub.js';
 import { startCommentaryWorker, stopCommentaryWorker } from './ai/commentary.js';
 import { startDemoSimulator, stopDemoSimulator } from './simulator/matchSimulator.js';
@@ -59,6 +62,7 @@ export function createApp() {
 
 async function main() {
   await ensureBootstrapData();
+  await recoverPendingPredictionSettlements();
   await initRedisBridge();
   initWebPush();
 

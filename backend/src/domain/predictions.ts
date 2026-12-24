@@ -112,3 +112,91 @@ export function rankLeaderboard(rows: PredictionLeaderboardRow[]): LeaderboardEn
       ...entry,
     }));
 }
+
+export interface SettleableBallLike {
+  cycle: number;
+  innings: number;
+  over: number;
+  totalRuns: number;
+  isLegal: boolean;
+}
+
+export interface UnsettledPredictionKey {
+  cycle: number;
+  innings: number;
+  over: number;
+}
+
+export interface SettleableOver {
+  cycle: number;
+  innings: number;
+  over: number;
+  actualRuns: number;
+}
+
+/**
+ * Finds every (cycle, innings, over) with pending predictions whose over is
+ * already finished — either 6+ legal balls bowled, a later over/innings/cycle
+ * has begun, or the match is in innings_break/completed for that innings.
+ */
+export function findSettleableOvers(params: {
+  currentCycle: number;
+  currentInnings: number;
+  status: MatchStatus;
+  balls: SettleableBallLike[];
+  unsettled: UnsettledPredictionKey[];
+}): SettleableOver[] {
+  const { currentCycle, currentInnings, status, balls, unsettled } = params;
+
+  const overStats = new Map<string, { runs: number; legalBalls: number }>();
+  const maxOverByCycleInnings = new Map<string, number>();
+  const maxInningsByCycle = new Map<number, number>();
+
+  for (const b of balls) {
+    const key = `${b.cycle}:${b.innings}:${b.over}`;
+    const agg = overStats.get(key) ?? { runs: 0, legalBalls: 0 };
+    agg.runs += b.totalRuns;
+    if (b.isLegal) agg.legalBalls += 1;
+    overStats.set(key, agg);
+
+    const ciKey = `${b.cycle}:${b.innings}`;
+    maxOverByCycleInnings.set(ciKey, Math.max(maxOverByCycleInnings.get(ciKey) ?? 0, b.over));
+    maxInningsByCycle.set(b.cycle, Math.max(maxInningsByCycle.get(b.cycle) ?? 0, b.innings));
+  }
+
+  const seen = new Set<string>();
+  const results: SettleableOver[] = [];
+
+  for (const p of unsettled) {
+    const key = `${p.cycle}:${p.innings}:${p.over}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const stats = overStats.get(key);
+    if (!stats) continue;
+
+    const maxOverInInnings = maxOverByCycleInnings.get(`${p.cycle}:${p.innings}`) ?? 0;
+    const maxInningsInCycle = maxInningsByCycle.get(p.cycle) ?? 0;
+
+    const finishedSixBalls = stats.legalBalls >= 6;
+    const supersededByLaterPlay =
+      p.cycle < currentCycle ||
+      maxInningsInCycle > p.innings ||
+      maxOverInInnings > p.over;
+    const inningsEndedInCurrentCycle =
+      p.cycle === currentCycle &&
+      ((status === 'innings_break' && p.innings === 1) ||
+        (status === 'completed' && p.innings <= currentInnings));
+
+    if (finishedSixBalls || supersededByLaterPlay || inningsEndedInCurrentCycle) {
+      results.push({
+        cycle: p.cycle,
+        innings: p.innings,
+        over: p.over,
+        actualRuns: stats.runs,
+      });
+    }
+  }
+
+  return results;
+}
