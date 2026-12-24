@@ -11,6 +11,7 @@ interface EngineRoomDrawerProps {
   chaosCountdown: number;
   chaosReport: ChaosReplayReport | null;
   onRunChaosReplay: () => void;
+  onViewRecap?: () => void;
 }
 
 export function EngineRoomDrawer({
@@ -21,6 +22,7 @@ export function EngineRoomDrawer({
   chaosCountdown,
   chaosReport,
   onRunChaosReplay,
+  onViewRecap,
 }: EngineRoomDrawerProps) {
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
   const [loading, setLoading] = useState(false);
@@ -124,7 +126,8 @@ export function EngineRoomDrawer({
                 <div className="flex items-center justify-between text-emerald-300 font-bold">
                   <span className="flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4" />
-                    Zero-Gap Catch-Up Verified
+                    {chaosReport.gaps || chaosReport.duplicates || !chaosReport.monotonic
+                      ? 'Replay needs review' : chaosReport.replayedSeqs.length ? 'Ordered replay verified' : 'No missed deliveries'}
                   </span>
                   <span className="font-mono-num">{chaosReport.catchupMs.toFixed(0)} ms</span>
                 </div>
@@ -155,6 +158,7 @@ export function EngineRoomDrawer({
                     <div>Seqs: [{chaosReport.replayedSeqs.join(', ')}]</div>
                   )}
                 </div>
+                {onViewRecap && <button type="button" className="replay-jump rounded-lg py-2" onClick={onViewRecap}>View match recap</button>}
               </div>
             )}
           </div>

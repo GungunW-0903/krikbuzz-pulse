@@ -3,7 +3,7 @@ export type WsConnectionState = 'connecting' | 'live' | 'reconnecting' | 'offlin
 export interface WsClientOptions {
   matchId: string;
   getSinceSeq: () => number;
-  onMessage: (data: Record<string, unknown>) => void;
+  onMessage: (data: Record<string, unknown>, catchingUp: boolean) => void;
   onStateChange: (state: WsConnectionState) => void;
 }
 
@@ -35,6 +35,8 @@ export class PulseWsClient {
     this.opts.onStateChange(this.attempt === 0 ? 'connecting' : 'reconnecting');
 
     const since = this.opts.getSinceSeq();
+    let contiguousSeq = since;
+    let catchingUp = true;
     const url = buildWsUrl(this.opts.matchId, since);
 
     try {
@@ -43,8 +45,6 @@ export class PulseWsClient {
 
       ws.onopen = () => {
         if (ws !== this.ws) return;
-        this.attempt = 0;
-        this.opts.onStateChange('live');
         this.pingTimer = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'ping' }));
@@ -53,10 +53,28 @@ export class PulseWsClient {
       };
 
       ws.onmessage = (ev) => {
-        if (ws !== this.ws) return;
+        if (ws !== this.ws || ws.readyState !== WebSocket.OPEN) return;
         try {
           const parsed = JSON.parse(String(ev.data)) as Record<string, unknown>;
-          this.opts.onMessage(parsed);
+          if (parsed.type === 'ball') {
+            const ball = parsed.ball as { seq?: number } | undefined;
+            const seq = ball?.seq;
+            if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq !== parsed.seq || seq > contiguousSeq + 1) {
+              ws.close(4001, 'Resume from last contiguous delivery');
+              return;
+            }
+            contiguousSeq = Math.max(contiguousSeq, seq);
+          }
+          if (parsed.type === 'connected') {
+            if (parsed.lastSeq !== contiguousSeq) {
+              ws.close(4001, 'Incomplete replay');
+              return;
+            }
+            catchingUp = false;
+            this.attempt = 0;
+            this.opts.onStateChange('live');
+          }
+          this.opts.onMessage(parsed, catchingUp);
         } catch {
           // Ignore malformed frames
         }
