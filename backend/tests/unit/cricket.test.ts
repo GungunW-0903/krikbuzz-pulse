@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildInningsCard,
   buildMatchScoreboard,
   calcRequiredRunRate,
   calcRunRate,
@@ -45,6 +46,15 @@ function makeBall(overrides: Partial<BallEvent>): BallEvent {
 }
 
 describe('cricket domain rules (M2)', () => {
+  it('shows the named openers and bowler before the first delivery', () => {
+    const state = deriveLiveStateForNextBall([], 'India', 'Australia', 1);
+    const card = buildInningsCard(1, 'India', 'Australia', [], state.striker, state.nonStriker, state.bowler);
+    expect(card.batters).toMatchObject([
+      { name: state.striker, runs: 0, balls: 0, onStrike: true },
+      { name: state.nonStriker, runs: 0, balls: 0, onStrike: false },
+    ]);
+    expect(card.bowlers).toMatchObject([{ name: state.bowler, oversDisplay: '0.0', isCurrent: true }]);
+  });
   it('formats legal balls accurately into cricket overs', () => {
     expect(formatOvers(0)).toBe('0.0');
     expect(formatOvers(5)).toBe('0.5');
@@ -127,5 +137,6 @@ describe('cricket domain rules (M2)', () => {
     expect(sb.turningPoint).not.toBeNull();
     expect(sb.startedOver).toBe(1);
     expect(sb.nextPredictableOver).toBe(2);
+    expect(sb.striker).toMatchObject({ onStrike: true, runs: 0, balls: 0 });
   });
 });

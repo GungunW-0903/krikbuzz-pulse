@@ -412,6 +412,10 @@ export function buildInningsCard(
     overRow.labels.push(ball.label);
   }
 
+  // Opening and incoming players can be at the crease before facing a delivery.
+  if (currentStriker) ensureBatter(currentStriker);
+  if (currentNonStriker) ensureBatter(currentNonStriker);
+  if (currentBowler) ensureBowler(currentBowler);
   for (const b of battersMap.values()) {
     b.onStrike = b.name === currentStriker && !b.out;
   }
