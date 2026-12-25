@@ -4,8 +4,26 @@ import { prisma } from '../lib/prisma.js';
 import { hashPassword, signToken, verifyPassword } from '../lib/auth.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { serializeUser } from '../services/matchService.js';
+import { SlidingWindowLimiter } from '../domain/rateLimit.js';
 
 export const authRouter = Router();
+
+const loginLimiter = new SlidingWindowLimiter(20, 60_000);
+const signupLimiter = new SlidingWindowLimiter(15, 60_000);
+
+function checkAuthLimit(limiter: SlidingWindowLimiter, req: import('express').Request, res: import('express').Response): boolean {
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  const rl = limiter.check(key);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(Math.ceil(rl.retryAfterMs / 1000)));
+    res.status(429).json({
+      error: 'Too many authentication attempts. Please try again shortly.',
+      retryAfterMs: rl.retryAfterMs,
+    });
+    return false;
+  }
+  return true;
+}
 
 const signupSchema = z.object({
   email: z.string().trim().email().max(180),
@@ -22,6 +40,7 @@ const loginSchema = z.object({
 // Password min length stays 6 for automated evaluator compatibility; seeded accounts enforce 8+.
 authRouter.post('/signup', async (req, res, next) => {
   try {
+    if (!checkAuthLimit(signupLimiter, req, res)) return;
     const body = signupSchema.parse(req.body);
     const email = body.email.toLowerCase();
 
@@ -61,6 +80,7 @@ authRouter.post('/signup', async (req, res, next) => {
 // POST /api/auth/login
 authRouter.post('/login', async (req, res, next) => {
   try {
+    if (!checkAuthLimit(loginLimiter, req, res)) return;
     const body = loginSchema.parse(req.body);
     const email = body.email.toLowerCase();
 

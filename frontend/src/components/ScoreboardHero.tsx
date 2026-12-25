@@ -196,27 +196,34 @@ export function ScoreboardHero({
             })}
           </div>
 
-          {scoreboard.turningPoint && (
-            <button
-              type="button"
-              onClick={() => onJumpToSeq(scoreboard.turningPoint!.seq)}
-              className="turn flex items-center justify-between gap-2 rounded-lg bg-amber-500/[0.08] px-2.5 py-1.5 text-left text-[11px] transition hover:bg-amber-500/[0.15]"
-              title="Jump to turning-point ball in feed"
-            >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                <span className="truncate text-slate-200">
-                  <strong className="text-amber-300 font-semibold">Ov {scoreboard.turningPoint.oversDisplay}</strong>
-                  {' · '}
-                  {scoreboard.turningPoint.headline}
+          {scoreboard.turningPoint && (() => {
+            const tp = scoreboard.turningPoint;
+            const shortHeadline = tp.headline.replace(
+              /\b([A-Z])[a-z]+\s+([A-Z][a-z]+)\b/g,
+              '$2'
+            );
+            return (
+              <button
+                type="button"
+                onClick={() => onJumpToSeq(tp.seq)}
+                className="turn flex items-center justify-between gap-2 rounded-lg bg-amber-500/[0.08] px-2.5 py-1.5 text-left text-[11px] transition hover:bg-amber-500/[0.15]"
+                title={`${tp.headline} — jump to turning-point ball in feed`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <span className="truncate text-slate-200">
+                    <strong className="text-amber-300 font-semibold">Ov {tp.oversDisplay}</strong>
+                    {' · '}
+                    {shortHeadline}
+                  </span>
+                </div>
+                <span className="shrink-0 font-mono-num font-bold text-amber-300">
+                  {tp.deltaWinProb > 0 ? '+' : ''}
+                  {tp.deltaWinProb}%
                 </span>
-              </div>
-              <span className="shrink-0 font-mono-num font-bold text-amber-300">
-                {scoreboard.turningPoint.deltaWinProb > 0 ? '+' : ''}
-                {scoreboard.turningPoint.deltaWinProb}%
-              </span>
-            </button>
-          )}
+              </button>
+            );
+          })()}
         </div>
         {scoreboard.status !== 'completed' && (
           <div className="probability">

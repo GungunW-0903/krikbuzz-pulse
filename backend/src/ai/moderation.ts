@@ -1,10 +1,11 @@
 import { telemetry } from '../lib/telemetry.js';
+import { logWarn } from '../lib/logger.js';
 import { callGemini } from './gemini.js';
 
 export interface ModerationResult {
   allowed: boolean;
   reason?: string;
-  source: 'fast-filter' | 'gemini' | 'allow';
+  source: 'fast-filter' | 'gemini' | 'fast-filter-only';
 }
 
 const ABUSIVE_PATTERNS: RegExp[] = [
@@ -70,10 +71,10 @@ export async function moderateChatMessage(text: string): Promise<ModerationResul
         }
         return { allowed: true, source: 'gemini' };
       } catch {
-        // Ignore unparseable classifier output; fast-filter already passed
+        logWarn('moderation', 'Gemini returned unparseable moderation response; relying on fast-filter only');
       }
     }
   }
 
-  return { allowed: true, source: 'allow' };
+  return { allowed: true, source: 'fast-filter-only' };
 }
