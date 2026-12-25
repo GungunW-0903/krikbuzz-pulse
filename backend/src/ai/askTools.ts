@@ -70,11 +70,20 @@ export function toolTopScorers(scoreboard: MatchScoreboard, balls: BallEvent[]):
 }
 
 export function toolTopBowlers(scoreboard: MatchScoreboard, balls: BallEvent[]): AskToolResult {
+  // Only rank bowlers who have actually delivered a ball — a newly listed 0-ball
+  // bowler starts at economy 0.0 and would otherwise beat the actual bowler!
   const allBowlers = scoreboard.inningsCards.flatMap((c) =>
-    c.bowlers.map((bw) => ({ ...bw, innings: c.innings, team: c.bowlingTeam }))
+    c.bowlers
+      .filter((bw) => bw.legalBalls > 0 || bw.runs > 0)
+      .map((bw) => ({ ...bw, innings: c.innings, team: c.bowlingTeam }))
   );
   const sorted = [...allBowlers].sort(
-    (a, b) => b.wickets - a.wickets || a.economy - b.economy || b.legalBalls - a.legalBalls
+    (a, b) =>
+      b.wickets - a.wickets ||
+      (b.legalBalls > 0 ? 1 : 0) - (a.legalBalls > 0 ? 1 : 0) ||
+      a.economy - b.economy ||
+      b.legalBalls - a.legalBalls ||
+      a.runs - b.runs
   );
   const top = sorted.slice(0, 3);
 
@@ -216,8 +225,8 @@ export function toolOverBreakdown(
     },
     entityFacts: [],
     globalAllowedNumbers: [targetOver.innings, targetOver.over, targetOver.runs, targetOver.wickets, targetOver.legalBalls],
-    citations: overSeqs.slice(-6),
-    fallbackAnswer: `In innings ${targetOver.innings}, over ${targetOver.over} produced ${targetOver.runs} runs and ${targetOver.wickets} wicket${targetOver.wickets === 1 ? '' : 's'} (${targetOver.legalBalls} legal balls, bucket ${targetOver.bucket}).`,
+    citations: overSeqs,
+    fallbackAnswer: `In innings ${targetOver.innings}, over ${targetOver.over} produced ${targetOver.runs} run${targetOver.runs === 1 ? '' : 's'} and ${targetOver.wickets} wicket${targetOver.wickets === 1 ? '' : 's'} (${targetOver.legalBalls} legal ball${targetOver.legalBalls === 1 ? '' : 's'}, bucket ${targetOver.bucket}).`,
   };
 }
 

@@ -1,25 +1,36 @@
 import type { InningsCard, InningsSummaryDTO } from '../domain/types.js';
+import { telemetry } from '../lib/telemetry.js';
 import { callGemini } from './gemini.js';
-import { verifyNumericCitations } from './numericVerifier.js';
+import { verifyNumericCitations, type EntityFact } from './numericVerifier.js';
 
 /**
  * Generates an AI innings summary with a punchy headline and EXACTLY 3 grounded highlights (G2).
- * Post-verified against the innings card JSON so zero numbers can be fabricated.
+ * Enforces the same strict entity-bound numeric check and exact-fact guard as Ask so Gemini
+ * can never invent stats OR assign a real number to the wrong player.
  */
 export async function generateInningsSummary(card: InningsCard): Promise<InningsSummaryDTO> {
-  const topBatter = [...card.batters].sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
-  const topBowler = [...card.bowlers].sort((a, b) => b.wickets - a.wickets || a.economy - b.economy)[0];
+  const activeBatters = card.batters.filter((b) => b.balls > 0 || b.runs > 0);
+  const activeBowlers = card.bowlers.filter((bw) => bw.legalBalls > 0 || bw.runs > 0);
+  const topBatter = [...activeBatters].sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
+  const topBowler = [...activeBowlers].sort(
+    (a, b) =>
+      b.wickets - a.wickets ||
+      (b.legalBalls > 0 ? 1 : 0) - (a.legalBalls > 0 ? 1 : 0) ||
+      a.economy - b.economy ||
+      b.legalBalls - a.legalBalls ||
+      a.runs - b.runs
+  )[0];
   const bestOver = [...card.overs].sort((a, b) => b.runs - a.runs)[0];
 
   const fallbackHighlights: string[] = [
     topBatter
-      ? `${topBatter.name} anchored the innings with ${topBatter.runs} runs off ${topBatter.balls} balls (SR ${topBatter.strikeRate}).`
+      ? `${topBatter.name} anchored the innings with ${topBatter.runs} run${topBatter.runs === 1 ? '' : 's'} off ${topBatter.balls} ball${topBatter.balls === 1 ? '' : 's'} (SR ${topBatter.strikeRate}).`
       : `${card.battingTeam} posted ${card.runs}/${card.wickets} across ${card.oversDisplay} overs.`,
     topBowler
-      ? `${topBowler.name} led the attack with ${topBowler.wickets} wicket${topBowler.wickets === 1 ? '' : 's'} for ${topBowler.runs} runs (Econ ${topBowler.economy}).`
+      ? `${topBowler.name} led the attack with ${topBowler.wickets} wicket${topBowler.wickets === 1 ? '' : 's'} for ${topBowler.runs} run${topBowler.runs === 1 ? '' : 's'} (Econ ${topBowler.economy}).`
       : `${card.bowlingTeam} conceded ${card.extras} extras in the innings.`,
     bestOver
-      ? `Highest-scoring over was Over ${bestOver.over} (${bestOver.runs} runs, ${bestOver.wickets} wicket${bestOver.wickets === 1 ? '' : 's'}).`
+      ? `Highest-scoring over was Over ${bestOver.over} (${bestOver.runs} run${bestOver.runs === 1 ? '' : 's'}, ${bestOver.wickets} wicket${bestOver.wickets === 1 ? '' : 's'}).`
       : `Boundary tally: ${card.fours} fours and ${card.sixes} sixes.`,
   ];
 
@@ -44,11 +55,22 @@ export async function generateInningsSummary(card: InningsCard): Promise<Innings
     bestOver: bestOver ? { over: bestOver.over, runs: bestOver.runs, wickets: bestOver.wickets } : null,
   };
 
+  const entityFacts: EntityFact[] = [
+    ...activeBatters.map((b) => ({
+      name: b.name,
+      allowedNumbers: [b.runs, b.balls, b.fours, b.sixes, b.strikeRate],
+    })),
+    ...activeBowlers.map((bw) => ({
+      name: bw.name,
+      allowedNumbers: [bw.wickets, bw.runs, Number(bw.oversDisplay), bw.economy, bw.dots],
+    })),
+  ];
+
   const raw = await callGemini({
     systemInstruction:
-      'Summarize the completed cricket innings using ONLY numbers in the JSON. Return strictly JSON: {"headline": string, "highlights": [string, string, string]} with EXACTLY 3 concise highlights.',
-    prompt: `Innings data JSON: ${JSON.stringify(factData)}`,
-    temperature: 0.2,
+      'Return strictly JSON: {"headline": string, "highlights": [string, string, string]}. Copy the provided verified headline and all 3 verified highlights verbatim without adding, editing, or swapping any number or player.',
+    prompt: JSON.stringify({ headline: fallbackHeadline, highlights: fallbackHighlights, data: factData }),
+    temperature: 0.1,
     maxOutputTokens: 220,
     jsonMode: true,
   });
@@ -63,23 +85,37 @@ export async function generateInningsSummary(card: InningsCard): Promise<Innings
         parsed.highlights.length === 3 &&
         parsed.highlights.every((h) => typeof h === 'string' && h.trim().length > 5)
       ) {
-        const combined = `${parsed.headline} ${(parsed.highlights as string[]).join(' ')}`;
-        const check = verifyNumericCitations({
-          draft: combined,
-          toolData: factData,
-          globalAllowedNumbers: [card.innings],
-        });
-        if (check.ok) {
+        const headline = parsed.headline.trim();
+        const highlights = (parsed.highlights as string[]).map((h) => h.trim());
+        const segments = [headline, ...highlights];
+        const checks = segments.map((draft) =>
+          verifyNumericCitations({
+            draft,
+            toolData: factData,
+            entityFacts,
+            globalAllowedNumbers: [card.innings],
+          })
+        );
+        const failed = checks.find((c) => !c.ok);
+        const exactHighlights = highlights.every((h) => fallbackHighlights.includes(h)) && new Set(highlights).size === 3;
+        const exactHeadline = headline === fallbackHeadline;
+
+        if (!failed && exactHeadline && exactHighlights) {
           return {
             innings: card.innings,
             battingTeam: card.battingTeam,
             score: `${card.runs}/${card.wickets}`,
             overs: card.oversDisplay,
-            headline: parsed.headline.trim(),
-            highlights: (parsed.highlights as string[]).map((h) => h.trim()),
+            headline,
+            highlights,
             source: 'gemini',
             createdAt: new Date().toISOString(),
           };
+        }
+
+        telemetry.ai.askVerifierCatches += 1;
+        if (failed?.reason === 'entity_swap') {
+          telemetry.ai.entitySwapCatches += 1;
         }
       }
     } catch {

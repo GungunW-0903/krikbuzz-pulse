@@ -16,27 +16,27 @@ export function buildFallbackCommentary(ball: Pick<
   const sLast = ball.striker.split(' ').slice(-1)[0];
   const bLast = ball.bowler.split(' ').slice(-1)[0];
 
+  // Strictly report only fields recorded by the simulator — never invent fielding
+  // method ("direct hit"), shot zone ("gap"/"deep"), or ball line ("down leg").
   if (ball.isWicket) {
     const outName = (ball.dismissed ?? ball.striker).split(' ').slice(-1)[0];
-    if (ball.wicketKind === 'bowled') return `TIMBER! ${bLast} knocks over ${outName} at ${ball.oversDisplay}!`;
-    if (ball.wicketKind === 'lbw') return `Plumb in front! ${bLast} traps ${outName} lbw at ${ball.oversDisplay}.`;
-    if (ball.wicketKind === 'run out') return `Direct hit chaos! ${outName} is run out off ${bLast}'s delivery.`;
-    return `OUT! ${outName} holes out off ${bLast} — massive breakthrough!`;
+    if (ball.wicketKind === 'bowled') return `OUT! ${outName} is bowled by ${bLast} at ${ball.oversDisplay}.`;
+    if (ball.wicketKind === 'lbw') return `OUT! ${outName} is lbw off ${bLast} at ${ball.oversDisplay}.`;
+    if (ball.wicketKind === 'run out') return `OUT! ${outName} is run out off ${bLast}'s delivery at ${ball.oversDisplay}.`;
+    return `OUT! ${outName} is ${ball.wicketKind ?? 'dismissed'} off ${bLast} at ${ball.oversDisplay}.`;
   }
   if (ball.extraType === 'wide') {
-    return `${bLast} sprays it down the leg side, called wide (+${ball.totalRuns}).`;
+    return `Wide called off ${bLast} (+${ball.totalRuns} extra${ball.totalRuns === 1 ? '' : 's'}) at ${ball.oversDisplay}.`;
   }
   if (ball.extraType === 'noball') {
-    return ball.runsOffBat >= 4
-      ? `No-ball punished! ${sLast} smashes ${bLast} for ${ball.runsOffBat} (+${ball.extras} extra).`
-      : `Overstep by ${bLast}! No-ball taken for ${ball.totalRuns} total.`;
+    return ball.runsOffBat > 0
+      ? `No-ball by ${bLast}: ${sLast} scores ${ball.runsOffBat} (+${ball.extras} extra${ball.extras === 1 ? '' : 's'}, ${ball.totalRuns} total).`
+      : `No-ball by ${bLast} (+${ball.totalRuns} extra${ball.totalRuns === 1 ? '' : 's'}) at ${ball.oversDisplay}.`;
   }
-  if (ball.isSix) return `MASSIVE! ${sLast} launches ${bLast} clean over the ropes for six!`;
-  if (ball.isBoundary) return `CRACKING SHOT! ${sLast} threads the gap off ${bLast} for four.`;
-  if (ball.runsOffBat === 0) return `Tight line from ${bLast}, ${sLast} defends solidly for a dot ball.`;
-  if (ball.runsOffBat === 1) return `${sLast} nudges ${bLast} into the gap and rotates strike for one.`;
-  if (ball.runsOffBat === 2) return `Good running! ${sLast} pushes ${bLast} deep for a quick brace.`;
-  return `${sLast} drives ${bLast} cleanly into the outfield for ${ball.runsOffBat} runs.`;
+  if (ball.isSix) return `SIX! ${sLast} scores 6 off ${bLast} at ${ball.oversDisplay}.`;
+  if (ball.isBoundary) return `FOUR! ${sLast} scores 4 off ${bLast} at ${ball.oversDisplay}.`;
+  if (ball.runsOffBat === 0) return `Dot ball: ${bLast} to ${sLast} at ${ball.oversDisplay}.`;
+  return `${sLast} scores ${ball.runsOffBat} run${ball.runsOffBat === 1 ? '' : 's'} off ${bLast} at ${ball.oversDisplay}.`;
 }
 
 let workerTimer: NodeJS.Timeout | null = null;
