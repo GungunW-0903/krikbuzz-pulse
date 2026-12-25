@@ -81,3 +81,68 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+
+  browser-e2e:
+    name: Browser Judging Journey (Desktop & Mobile PWA)
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krikbuzz_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz_e2e
+      REDIS_URL: redis://127.0.0.1:6379
+      ENABLE_SIMULATOR: 'false'
+      CORS_ORIGIN: http://127.0.0.1:5173
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & build backend
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npm run build
+          npx prisma db push --skip-generate
+          npm run prisma:seed
+      - name: Install & build frontend PWA
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Install Playwright & Chromium
+        working-directory: e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run desktop & mobile judging journey tests
+        run: |
+          (cd backend && node dist/server.js) &
+          api=$!
+          (cd frontend && DEV_API_ORIGIN=http://127.0.0.1:4000 npx vite preview --host 127.0.0.1 --port 5173) &
+          web=$!
+          trap 'kill "$api" "$web" || true; wait "$api" "$web" || true' EXIT
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4000/api/health
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:5173/
+          cd e2e && E2E_BASE_URL=http://127.0.0.1:5173 E2E_API_URL=http://127.0.0.1:4000 npm test
+      - name: Upload Playwright screenshots & traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          path: e2e/test-results/
+          retention-days: 7

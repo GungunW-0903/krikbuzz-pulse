@@ -178,6 +178,8 @@ export interface PredictionDTO {
   innings: number;
   over: number;
   bucket: PredictionBucket;
+  status?: 'pending' | 'settled' | 'voided';
+  outcomeNote?: string | null;
   actual: number | null;
   points: number | null;
   settledAt: string | null;
@@ -228,6 +230,7 @@ export interface TelemetrySnapshot {
   fanoutMs: { count: number; p50: number; p95: number; last: number };
   catchupMs: { count: number; p50: number; p95: number; last: number };
   instanceId?: string;
+  environment?: string;
   redisMode?: 'redis' | 'memory';
   matchId?: string;
   lastSeq?: number;

@@ -58,15 +58,21 @@ export function BroadcastHeader({
                   : 'border-red-500/35 bg-red-500/10 text-red-300'
             }`}
             aria-live="polite"
-            title={`WebSocket connection ? ${instanceId}`}
+            title={`WebSocket connection · ${instanceId}`}
           >
             {isLive ? (
               <>
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-live-dot" />
                 <span>LIVE</span>
                 <Wifi className="h-3 w-3 hidden sm:inline" />
+                <span className="font-mono-num text-[10px] text-emerald-200/90 border-l border-emerald-500/25 pl-1.5">
+                  {instanceId}
+                </span>
                 {lastE2eMs !== null && (
-                  <span className="hidden md:inline font-mono-num text-emerald-200/80 border-l border-emerald-500/25 pl-1.5">
+                  <span
+                    className="hidden md:inline font-mono-num text-emerald-200/80 border-l border-emerald-500/25 pl-1.5"
+                    title="Emission-to-receipt time (browser clock minus server emittedAt)"
+                  >
                     {Math.round(lastE2eMs)}ms
                   </span>
                 )}

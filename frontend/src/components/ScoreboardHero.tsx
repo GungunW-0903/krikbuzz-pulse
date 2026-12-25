@@ -220,7 +220,9 @@ export function ScoreboardHero({
         </div>
         {scoreboard.status !== 'completed' && (
           <div className="probability">
-            <span className="caption">Win probability</span>
+            <span className="caption" title="Heuristic logistic estimate based on run rate, target, and wickets in hand">
+              Win prob. (heuristic)
+            </span>
             <div className="flex flex-1 items-center gap-3 text-xs font-semibold">
               <span className="shrink-0 text-blue-300 font-mono-num">
                 {scoreboard.teamAShort} <strong>{probA}%</strong>

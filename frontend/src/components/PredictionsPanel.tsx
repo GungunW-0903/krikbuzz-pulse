@@ -161,25 +161,36 @@ export function PredictionsPanel({
             )}
 
             {myPredictions.length > 0 && (
-              <div className="border-t border-white/[0.06] pt-2 space-y-1 max-h-[82px] overflow-y-auto scroll-thin">
-                {myPredictions.slice(0, 4).map((p) => (
-                  <div key={p.id} className="flex items-center justify-between text-[11px] font-mono-num">
-                    <span className="text-slate-400">
-                      I{p.innings}·O{p.over} → <strong className="text-white">{p.bucket}</strong>
-                    </span>
-                    <span
-                      className={
-                        p.points === 10
-                          ? 'text-emerald-400 font-bold'
-                          : p.points === 3
-                            ? 'text-amber-300 font-bold'
-                            : p.points === 0
-                              ? 'text-slate-500'
-                              : 'text-sky-300'
-                      }
-                    >
-                      {p.points !== null ? `+${p.points} pts` : 'pending'}
-                    </span>
+              <div className="border-t border-white/[0.06] pt-2 space-y-1 max-h-[112px] overflow-y-auto scroll-thin">
+                {myPredictions.slice(0, 6).map((p) => (
+                  <div key={p.id} className="space-y-0.5 text-[11px] font-mono-num">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400">
+                        I{p.innings}·O{p.over} → <strong className="text-white">{p.bucket}</strong>
+                      </span>
+                      {p.status === 'voided' ? (
+                        <span className="text-amber-300 font-semibold">Over not played</span>
+                      ) : (
+                        <span
+                          className={
+                            p.points === 10
+                              ? 'text-emerald-400 font-bold'
+                              : p.points === 3
+                                ? 'text-amber-300 font-bold'
+                                : p.points === 0
+                                  ? 'text-slate-500'
+                                  : 'text-sky-300'
+                          }
+                        >
+                          {p.points !== null ? `+${p.points} pts` : 'pending'}
+                        </span>
+                      )}
+                    </div>
+                    {p.status === 'voided' && (
+                      <div className="text-[10px] font-sans text-slate-400">
+                        {p.outcomeNote ?? 'Over not played — no effect on ranking.'}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

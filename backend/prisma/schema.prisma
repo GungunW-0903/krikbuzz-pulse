@@ -129,11 +129,13 @@ model Prediction {
   cycle     Int       @default(1)
   innings   Int
   over      Int
-  bucket    String // "0-5" | "6-10" | "11+"
-  actual    Int? // Runs scored in that over once completed
-  points    Int? // 10 exact | 3 adjacent | 0 far
-  settledAt DateTime?
-  createdAt DateTime  @default(now())
+  bucket      String // "0-5" | "6-10" | "11+"
+  status      String    @default("pending") // "pending" | "settled" | "voided"
+  outcomeNote String? // Explanation when voided (e.g. "Over not played — innings ended in over 3.")
+  actual      Int? // Runs scored in that over once completed
+  points      Int? // 10 exact | 3 adjacent | 0 far
+  settledAt   DateTime?
+  createdAt   DateTime  @default(now())
 
   // Enforces one prediction per fan per over per cycle at the database layer
   @@unique([matchId, cycle, userId, innings, over])

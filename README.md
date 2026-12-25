@@ -19,6 +19,8 @@
 
 [**Architecture Deep Dive**](./ARCHITECTURE.md) · [**Exact API & WS Contract**](./docs/API_CONTRACT.md) · [**100K Scaling Playbook**](./docs/SCALING_100K.md) · [**Changelog**](./CHANGELOG.md)
 
+> **Submission links:** *Public HTTPS URL and short walkthrough recording will be linked here once deployed.*
+
 </div>
 
 ---
@@ -143,7 +145,7 @@ User Question
 | **Auth & Roles (`M1`)** | Day 1 | ✅ Live on `main` | bcryptjs + JWT Bearer; signup strictly forces `fan`; `/simulate` enforces `admin` (`401`/`403`) |
 | **Live Feed & Scorecard (`M2`)** | Day 2 | ✅ Live on `main` | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s), openers/bowler visible pre-ball |
 | **Realtime WS & Replay (`M3`)** | Day 2 | ✅ Live on `main` | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, 1 MB slow-consumer guard, strict contiguous client verification (`4001` retry) |
-| **Predictions & Leaderboard (`M4`)** | Day 3 | ✅ Live on `main` | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, **in-transaction settlement + startup crash-recovery sweep** |
+| **Predictions & Leaderboard (`M4`)** | Day 3 | ✅ Live on `main` | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, **in-transaction settlement + unplayed-over voiding (`Over not played`) + startup crash-recovery sweep** |
 | **Moderated Fan Chat (`M5`)** | Day 3 | ✅ Live on `main` | Sliding-window `ZSET` rate limit (`5/10s → 429`), fast filter + Gemini moderation (`HTTP 422`) |
 | **Grounded AI Suite (`M6`)** | Day 4 | ✅ Live on `main` | Durable `CommentaryJob` outbox + SQL-tool RAG + **Entity-Bound Verifier v2** + refusal guard |
 | **Responsive UI & A11y (`M7`)** | Day 5 | ✅ Live on `main` | 2-column Broadcast Desk, `LivePlayerCard` full scorecard modal, skeletons, empty/error states, `aria-live`, shortcuts (`/`, `C`, `E`, `Esc`) |
@@ -160,19 +162,27 @@ User Question
 | **`While You Were Away` Recap** | Day 4 | ✅ Live on `main` | Constant-memory reconnect recap showing missed deliveries, runs, wickets & jump link to key highlight |
 | **Turning-Point Citation Journey** | Day 4 | ✅ Live on `main` | `"What changed the match?"` cites exact `turningPoint.seq`, with Ask history preserved across mobile tab switches |
 | **8s Chaos Replay Lab** | Day 5 | ✅ Live on `main` | Interactive network-drop simulator proving `gaps=0, dups=0, catchupMs` live in the UI |
-| **Match Turning Point** | Day 2 | ✅ Live on `main` | Deterministic largest win-probability swing (`Δ Win Prob`) highlighted on the scoreboard |
+| **Match Turning Point** | Day 2 | ✅ Live on `main` | Deterministic largest win-probability swing (`Δ Win Prob`, **heuristic logistic estimate**) highlighted on the scoreboard |
+| **Browser E2E CI Suite** | Day 5 | ✅ Live on `main` | Playwright desktop (`1440×900`) & mobile (`390×844`) PWA tests covering reconnect recap, Ask citations across tabs, cycle reset, prediction settlement, and keyboard scorecard navigation |
 
 ---
 
 ## Verified Test Results (Docker Local — `api-1` + `api-2` + Redis + Postgres)
 
 ```text
-# 50-Client WS Load & 10-Client Reconnect Replay (npm run loadtest)
+# 50-Client WS Load & 10-Client Reconnect Replay on follower api-2 (npm run loadtest)
+Run: 2026-12-25T10:48:19.337Z | rev=80f8cb2 | target=http://127.0.0.1:4001 | node=v24.20.0 | env=default
 Connected: 50/50. Listening for 9 seconds...
-Observed 4 unique live balls; 4 delivered to ALL 50 clients.
-Worst-case fan-out spread across all clients: 14.2 ms (SLA: < 1000 ms)
-Reconnect replay (10 clients from seq #1009): totalReplayed=30 | minPerClient=3 | gaps=0 | duplicates=0
+Instances serving sockets: api-2
+Observed 3 unique live balls; 3 delivered to ALL 50 clients.
+Worst-case fan-out spread across all clients: 19.5 ms (SLA: < 1000 ms)
+Reconnect replay (10 clients from seq #10541): totalReplayed=20 | minPerClient=2 | gaps=0 | duplicates=0
+Worst emission-to-receipt latency (requires synchronized clocks): 25 ms
 LOAD TEST PASSED (< 1000 ms fan-out + zero-gap/zero-dup replay SLA)!
+
+# Nginx Node-Proxy & Full Transaction Timing Verification (2026-12-25)
+GET /node/api-1/api/matches/demo/telemetry -> instanceId=api-1 env=production redisMode=redis lastSeq=10435 commitMs={count:95, p50:14, p95:27, last:15}
+GET /node/api-2/api/matches/demo/telemetry -> instanceId=api-2 env=production redisMode=redis lastSeq=10435 commitMs={count:0, p50:0, p95:0, last:0}
 
 # G1 Cross-Instance Redis Pub/Sub Verification (client on api-2 :4001, simulator OFF)
 G1_CONNECTED instance=api-2 lastSeq=1299
@@ -190,8 +200,8 @@ TP_SEQ=4238 -> ASK={"toolsUsed":["get_turning_point"],"citations":[4238],"ground
 
 **Miss an over.** Choose **Open scripted chase** in the match centre. Open **Open live observer** in a second tab or send that link to a phone that can reach the same server. On the first screen, choose **Miss an over**. The observer follows seven deliveries live while the first screen pauses its WebSocket. On reconnect, compare 23 needed off 12 with 15 off six, then choose **View wicket #7** to focus the decisive delivery. **Run again** opens a fresh room. The regular demo continues independently. The scripted chase works as a guest with the deterministic commentary fallback.
 
-1. Open the match centre at http://localhost:5173 after running `docker compose up --build`. Select a recent delivery or a win probability marker to focus its commentary.
-2. Press **E** to open Engine Room. Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates. The client stores its last received sequence. The hub joins the room first, reads Postgres in batches through a fixed sequence, then drains newer buffered balls in order.
+1. Open the match centre at http://localhost:5173 after running `docker compose up --build`. Select a recent delivery or a win probability (heuristic estimate) marker to focus its commentary.
+2. Press **E** to open Engine Room. Compare **DB Transaction Time** (full `prisma.$transaction` commit), **Emission → Receipt**, and **Fan-Out Spread** alongside the active client count and environment. Click **Open follower (api-2) ↗** to open a second tab routed through nginx to `api-2` (`?node=api-2`) and confirm both tabs show the same `seq` while served by different instances (`api-1` vs `api-2`). Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates.
 3. Ask “Who is the top scorer?” and open a cited ball. Ask for the weather to see a refusal. The server builds verified sentences from stored deliveries. Gemini can select complete sentences. A failed numeric, entity or text check returns the computed answer.
 4. Sign in as a fan. Pick an over bucket, watch the six legal-ball markers and check the leaderboard after settlement. A wide locks an over but does not consume a legal ball.
 5. Reload offline after the PWA has installed, then reconnect. Test the deployed URL with the load command below. The [scaling notes](docs/SCALING_100K.md) cover the 100,000-fan question.
@@ -325,7 +335,8 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
 
 - **Architecture & Scaffolding:** Used Codex for interface design, replay and prediction changes, and integration testing. Used Google Antigravity to iterate on the Two-Phase Catch-Up Buffer, Numeric Citation Verifier, Prisma schema, CI workflow, Broadcast PWA UI, and test harness.
 - **Verification & Ownership:** Every core invariant (`cricket.ts`, `predictions.ts`, `catchupBuffer.ts`, `numericVerifier.ts`, `rateLimit.ts`) is isolated as a small, pure, unit-tested TypeScript module reviewed line-by-line for the 20-minute AI walkthrough.
-- **Runtime AI:** Google Gemini (`gemini-2.0-flash`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
+- **Runtime AI:** Google Gemini (`gemini-3.5-flash-lite`, configurable via `GEMINI_MODEL`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
+- **Note on Win Probability:** The displayed win probability is a **heuristic logistic estimate** based on run rate, target, and wickets in hand — not a trained ML prediction model.
 
 </details>
 

@@ -15,6 +15,7 @@ import {
 import {
   bucketForRuns,
   findSettleableOvers,
+  findUnplayedOvers,
   rankLeaderboard,
   scorePrediction,
 } from '../domain/predictions.js';
@@ -208,7 +209,7 @@ export async function getMatchLeaderboard(matchId: string): Promise<LeaderboardE
   if (!match) return [];
 
   const preds = await prisma.prediction.findMany({
-    where: { matchId, cycle: match.cycle },
+    where: { matchId, cycle: match.cycle, status: { not: 'voided' } },
     include: { user: { select: { name: true } } },
   });
 
@@ -217,6 +218,7 @@ export async function getMatchLeaderboard(matchId: string): Promise<LeaderboardE
       userId: p.userId,
       name: p.user.name,
       points: p.points,
+      status: p.status,
     }))
   );
 }
@@ -260,6 +262,8 @@ async function settleOverPredictions(
       const updated = await tx.prediction.updateMany({
         where: { id: p.id, settledAt: null },
         data: {
+          status: 'settled',
+          outcomeNote: null,
           actual: actualRuns,
           points: scorePrediction(p.bucket as PredictionBucket, actualRuns),
           settledAt: now,
@@ -311,10 +315,38 @@ export async function recoverPendingPredictionSettlements(): Promise<number> {
       const count = await settleOverPredictions(m.id, s.cycle, s.innings, s.over, s.actualRuns);
       totalSettled += count;
     }
+
+    const unplayed = findUnplayedOvers({
+      currentCycle: m.cycle,
+      currentInnings: m.currentInnings,
+      status: m.status,
+      balls,
+      unsettled,
+    });
+
+    for (const u of unplayed) {
+      const res = await prisma.prediction.updateMany({
+        where: { matchId: m.id, cycle: u.cycle, innings: u.innings, over: u.over, settledAt: null },
+        data: {
+          status: 'voided',
+          outcomeNote: u.reason,
+          actual: null,
+          points: null,
+          settledAt: new Date(),
+        },
+      });
+      if (res.count > 0) {
+        totalSettled += res.count;
+        if (u.cycle === m.cycle) {
+          const leaderboard = await getMatchLeaderboard(m.id);
+          await broadcastMatchEvent(m.id, { type: 'leaderboard', matchId: m.id, leaderboard });
+        }
+      }
+    }
   }
 
   if (totalSettled > 0) {
-    logInfo('predictions', `Recovered ${totalSettled} unsettled prediction(s) on startup`);
+    logInfo('predictions', `Recovered ${totalSettled} unsettled/unplayed prediction(s) on startup`);
   }
   return totalSettled;
 }
@@ -437,8 +469,9 @@ export async function advanceMatchOneStep(
   }
 
   // Atomic Postgres transaction: increment Match.lastSeq + insert Ball + insert CommentaryJob outbox row
+  // Measure the FULL transaction duration AFTER commit (match update + ball insert + outbox + settlement + COMMIT).
   const txStart = performance.now();
-  const { ballRow, commitMs, settledCount, overRunsForSettlement } = await prisma.$transaction(async (tx) => {
+  const { ballRow, settledCount, voidedCount, overRunsForSettlement } = await prisma.$transaction(async (tx) => {
     const updatedMatch = await tx.match.update({
       // Reject a stale simulator/admin write instead of scoring the same ball twice.
       where: { id: matchId, lastSeq: match.lastSeq },
@@ -457,7 +490,6 @@ export async function advanceMatchOneStep(
     });
 
     const seq = updatedMatch.lastSeq;
-    const elapsed = Math.max(1, Math.round(performance.now() - txStart));
 
     const createdBall = await tx.ball.create({
       data: {
@@ -490,7 +522,7 @@ export async function advanceMatchOneStep(
         label: delivery.label,
         commentary: null,
         commentarySrc: 'pending',
-        commitMs: elapsed,
+        commitMs: null,
       },
     });
 
@@ -506,6 +538,7 @@ export async function advanceMatchOneStep(
     // Crash-safe atomic prediction settlement INSIDE the same DB transaction as the
     // final legal ball / innings-ending delivery (so a SIGKILL after commit never loses points!).
     let settledCount = 0;
+    let voidedCount = 0;
     let overRunsForSettlement: number | null = null;
     if (completedInnings !== null || (delivery.isLegal && newLegalBalls % 6 === 0)) {
       overRunsForSettlement =
@@ -527,6 +560,8 @@ export async function advanceMatchOneStep(
         const res = await tx.prediction.updateMany({
           where: { id: p.id, settledAt: null },
           data: {
+            status: 'settled',
+            outcomeNote: null,
             actual: overRunsForSettlement,
             points: scorePrediction(p.bucket as PredictionBucket, overRunsForSettlement),
             settledAt: now,
@@ -534,9 +569,31 @@ export async function advanceMatchOneStep(
         });
         settledCount += res.count;
       }
+
+      // If the innings ended early (all out or chase completed), explicitly void any
+      // pending picks for future overs that will never receive a delivery.
+      if (completedInnings !== null) {
+        const voidRes = await tx.prediction.updateMany({
+          where: {
+            matchId,
+            cycle: activeMatch.cycle,
+            innings: activeMatch.currentInnings,
+            over: { gt: overNumber },
+            settledAt: null,
+          },
+          data: {
+            status: 'voided',
+            outcomeNote: `Over not played — innings ended in over ${overNumber}.`,
+            actual: null,
+            points: null,
+            settledAt: now,
+          },
+        });
+        voidedCount = voidRes.count;
+      }
     }
 
-    return { ballRow: createdBall, commitMs: elapsed, settledCount, overRunsForSettlement };
+    return { ballRow: createdBall, settledCount, voidedCount, overRunsForSettlement };
   }).catch(error => {
     if (error.code === 'P2025') {
       throw Object.assign(new Error('Match advanced concurrently. Retry this delivery.'), { statusCode: 409 });
@@ -544,11 +601,13 @@ export async function advanceMatchOneStep(
     throw error;
   });
 
+  const commitMs = Math.max(1, Math.round(performance.now() - txStart));
   telemetry.commitLatency.record(commitMs);
   telemetry.ballsPublished += 1;
 
   const ballEvent: BallEvent = {
     ...serializeBall(ballRow),
+    commitMs,
     emittedAt: new Date().toISOString(),
   };
 
@@ -568,8 +627,8 @@ export async function advanceMatchOneStep(
   // Trigger non-blocking async workers after ball broadcast
   nudgeCommentaryWorker();
 
-  // Leaderboard broadcast after atomic in-transaction settlement (non-blocking)
-  if (settledCount > 0 && overRunsForSettlement !== null) {
+  // Leaderboard broadcast after atomic in-transaction settlement/voiding (non-blocking)
+  if ((settledCount > 0 || voidedCount > 0) && overRunsForSettlement !== null) {
     void broadcastSettledLeaderboard(matchId, activeMatch.currentInnings, overNumber, overRunsForSettlement)
       .catch(error => logWarn('predictions', 'Leaderboard broadcast failed', { matchId, overNumber, error: String(error) }));
   }

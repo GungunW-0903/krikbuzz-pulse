@@ -5,12 +5,15 @@ import type { AskResponse } from '../types';
 
 export interface AskEntry {
   id: number;
+  cycle?: number;
   question: string;
   response: AskResponse;
 }
 
 interface AskPanelProps {
   matchId: string;
+  currentCycle?: number;
+  availableSeqs?: Set<number>;
   history: AskEntry[];
   onAddEntry: (entry: AskEntry) => void;
   onJumpToSeq: (seq: number) => void;
@@ -35,7 +38,7 @@ interface SpeechRecLike {
   stop: () => void;
 }
 
-export function AskPanel({ matchId, history, onAddEntry, onJumpToSeq }: AskPanelProps) {
+export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddEntry, onJumpToSeq }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
@@ -50,7 +53,7 @@ export function AskPanel({ matchId, history, onAddEntry, onJumpToSeq }: AskPanel
     setError(null);
     try {
       const response = await api.askMatch(matchId, q);
-      onAddEntry({ id: Date.now(), question: q, response });
+      onAddEntry({ id: Date.now(), cycle: currentCycle, question: q, response });
       setQuestion('');
 
       if (speakReplies && 'speechSynthesis' in window) {
@@ -199,9 +202,18 @@ export function AskPanel({ matchId, history, onAddEntry, onJumpToSeq }: AskPanel
               Tap a quick prompt or use the mic to query verified match data — out-of-scope questions are refused honestly.
             </p>
           ) : (
-            history.map((item) => (
+            history.map((item) => {
+              const fromEarlierCycle = currentCycle !== undefined && item.cycle !== undefined && item.cycle !== currentCycle;
+              return (
               <div key={item.id} className="border-t border-white/[0.06] pt-2 first:border-t-0 first:pt-0 text-xs space-y-1.5 animate-pop-in">
-                <div className="text-[11px] font-semibold text-purple-300">Q: {item.question}</div>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-purple-300">
+                  <span>Q: {item.question}</span>
+                  {fromEarlierCycle && (
+                    <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-300">
+                      Previous cycle
+                    </span>
+                  )}
+                </div>
                 <p className="leading-relaxed text-slate-100">{item.response.answer}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {item.response.refused ? (
@@ -214,7 +226,7 @@ export function AskPanel({ matchId, history, onAddEntry, onJumpToSeq }: AskPanel
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                       <CheckCircle2 className="h-3 w-3" />
-                      Verified from DB
+                      {fromEarlierCycle ? 'Earlier cycle DB' : 'Verified from DB'}
                     </span>
                   )}
                   {!item.response.verifierPassed && (
@@ -222,19 +234,29 @@ export function AskPanel({ matchId, history, onAddEntry, onJumpToSeq }: AskPanel
                       Caught {item.response.verifierReason ?? 'mismatch'}
                     </span>
                   )}
-                  {item.response.citations.map((seq) => (
-                    <button
-                      key={seq} aria-label={`Jump to delivery ${seq}`}
-                      type="button"
-                      onClick={() => onJumpToSeq(seq)}
-                      className="rounded bg-sky-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-sky-300 hover:bg-sky-500/30 transition"
-                    >
-                      #{seq}
-                    </button>
-                  ))}
+                  {item.response.citations.map((seq) => {
+                    const missing = availableSeqs !== undefined && !availableSeqs.has(seq);
+                    return (
+                      <button
+                        key={seq}
+                        aria-label={missing ? `Delivery ${seq} from an earlier match cycle` : `Jump to delivery ${seq}`}
+                        title={missing ? `Delivery #${seq} is from an earlier cycle and is no longer in the live feed.` : `Jump to delivery #${seq}`}
+                        type="button"
+                        onClick={() => onJumpToSeq(seq)}
+                        className={`rounded px-1.5 py-0.5 font-mono-num text-[10px] font-semibold transition ${
+                          missing
+                            ? 'bg-white/10 text-slate-400 hover:bg-white/15'
+                            : 'bg-sky-500/15 text-sky-300 hover:bg-sky-500/30'
+                        }`}
+                      >
+                        #{seq}{missing ? ' (prev)' : ''}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

@@ -482,7 +482,12 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const availableSeqs = new Set(balls.map((b) => b.seq));
   const handleJumpToSeq = useCallback((seq: number) => {
+    if (!balls.some((b) => b.seq === seq)) {
+      showToast(`Delivery #${seq} is from an earlier match cycle and is no longer in the live feed.`);
+      return;
+    }
     setMobileTab('feed');
     setDeskView('feed');
     setHighlightedSeq(seq);
@@ -492,7 +497,7 @@ export function App() {
       article?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
     }, 80);
     setTimeout(() => setHighlightedSeq((cur) => (cur === seq ? null : cur)), 4000);
-  }, []);
+  }, [balls, showToast]);
 
   const handleRunChaosReplay = useCallback(() => {
     if (chaosRunning || !wsClientRef.current) return;
@@ -766,6 +771,8 @@ export function App() {
                     {desktopRailTab === 'ask' && (
                       <AskPanel
                         matchId={MATCH_ID}
+                        currentCycle={scoreboard.cycle}
+                        availableSeqs={availableSeqs}
                         history={askHistory}
                         onAddEntry={(entry) => setAskHistory((prev) => [entry, ...prev].slice(0, 10))}
                         onJumpToSeq={handleJumpToSeq}
@@ -800,6 +807,8 @@ export function App() {
                 {mobileTab === 'ask' && (
                   <AskPanel
                     matchId={MATCH_ID}
+                    currentCycle={scoreboard.cycle}
+                    availableSeqs={availableSeqs}
                     history={askHistory}
                     onAddEntry={(entry) => setAskHistory((prev) => [entry, ...prev].slice(0, 10))}
                     onJumpToSeq={handleJumpToSeq}
@@ -850,6 +859,8 @@ export function App() {
       <EngineRoomDrawer
         open={engineOpen}
         matchId={MATCH_ID}
+        instanceId={instanceId}
+        lastE2eMs={lastE2eMs}
         onClose={() => setEngineOpen(false)}
         chaosRunning={chaosRunning}
         chaosCountdown={chaosCountdown}

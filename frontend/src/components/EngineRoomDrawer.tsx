@@ -6,6 +6,8 @@ import type { ChaosReplayReport, TelemetrySnapshot } from '../types';
 interface EngineRoomDrawerProps {
   open: boolean;
   matchId: string;
+  instanceId?: string;
+  lastE2eMs?: number | null;
   onClose: () => void;
   chaosRunning: boolean;
   chaosCountdown: number;
@@ -17,6 +19,8 @@ interface EngineRoomDrawerProps {
 export function EngineRoomDrawer({
   open,
   matchId,
+  instanceId,
+  lastE2eMs,
   onClose,
   chaosRunning,
   chaosCountdown,
@@ -170,13 +174,16 @@ export function EngineRoomDrawer({
                 <div className="glass-panel-subtle rounded-xl p-3">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-400">
                     <Database className="h-3.5 w-3.5 text-emerald-400" />
-                    DB Commit Latency
+                    DB Transaction Time
                   </div>
                   <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
                     {telemetry.commitMs.p50}ms <span className="text-[10px] text-slate-400">p50</span>
                   </div>
                   <div className="font-mono-num text-[10px] text-emerald-300">
                     p95: {telemetry.commitMs.p95}ms · last: {telemetry.commitMs.last}ms
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] text-slate-500">
+                    Full tx ({telemetry.commitMs.count} samples): match + ball + outbox + settlement + commit
                   </div>
                 </div>
 
@@ -186,10 +193,23 @@ export function EngineRoomDrawer({
                     Node & Pub/Sub
                   </div>
                   <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
-                    {telemetry.instanceId ?? 'api-1'}
+                    {telemetry.instanceId ?? instanceId ?? 'api-1'}
                   </div>
                   <div className="font-mono-num text-[10px] uppercase text-sky-300">
-                    mode: {telemetry.redisMode ?? 'memory'} · {telemetry.activeWsClients} WS
+                    {telemetry.redisMode ?? 'memory'} · {telemetry.activeWsClients} WS · {telemetry.environment ?? 'unknown'}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[9.5px] text-slate-400">
+                    <span className="font-mono-num">seq #{telemetry.lastSeq ?? 0}</span>
+                    {!import.meta.env.VITE_API_URL && (
+                      <a
+                        href={`?node=${(telemetry.instanceId ?? instanceId) === 'api-2' ? 'api-1' : 'api-2'}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-300 underline underline-offset-2 hover:text-emerald-200"
+                      >
+                        Open {(telemetry.instanceId ?? instanceId) === 'api-2' ? 'leader (api-1)' : 'follower (api-2)'} ↗
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -199,17 +219,23 @@ export function EngineRoomDrawer({
                     {telemetry.fanoutMs.p95}ms <span className="text-[10px] text-slate-400">p95</span>
                   </div>
                   <div className="font-mono-num text-[10px] text-slate-400">
-                    {telemetry.ballsPublished} balls pushed
+                    p50: {telemetry.fanoutMs.p50}ms · {telemetry.activeWsClients} local WS
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] text-slate-500">
+                    {telemetry.ballsPublished} balls pushed (server send loop)
                   </div>
                 </div>
 
                 <div className="glass-panel-subtle rounded-xl p-3">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Catch-Up Replays</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Emission → Receipt</div>
                   <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
-                    {telemetry.replaysServed}
+                    {lastE2eMs !== null && lastE2eMs !== undefined ? `${Math.round(lastE2eMs)}ms` : '—'}
                   </div>
                   <div className="font-mono-num text-[10px] text-slate-400">
-                    {telemetry.totalReplayedBalls} balls replayed
+                    Replays: {telemetry.replaysServed} ({telemetry.totalReplayedBalls} balls)
+                  </div>
+                  <div className="mt-0.5 text-[9.5px] text-slate-500">
+                    Client receipt minus server emittedAt (needs synced clock)
                   </div>
                 </div>
               </div>

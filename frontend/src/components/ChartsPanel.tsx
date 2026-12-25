@@ -83,7 +83,7 @@ export function ChartsPanel({ scoreboard, onJumpToSeq }: ChartsPanelProps) {
         {view === 'worm' && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>{scoreboard.teamAShort} win probability swing · click dots to jump</span>
+              <span>{scoreboard.teamAShort} win probability (heuristic estimate) · click dots to jump</span>
               <span className="flex items-center gap-2.5 text-[10px]">
                 <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-red-500" /> Wkt</span>
                 <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-400" /> 4/6</span>

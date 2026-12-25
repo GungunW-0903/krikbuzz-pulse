@@ -5,11 +5,20 @@
  * Proves the evaluation rubric's #1 realtime test:
  * "50 clients on your live link, every ball to every client within 1s"
  */
+import { execSync } from 'node:child_process';
 import WebSocket from 'ws';
 
 const BASE = (process.env.TARGET_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const WS_BASE = BASE.replace(/^http/, 'ws');
 const CLIENT_COUNT = Number(process.env.CLIENTS ?? 50);
+
+function getGitRev(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'unknown';
+  }
+}
 
 interface ClientStats {
   id: number;
@@ -18,6 +27,10 @@ interface ClientStats {
 }
 
 async function main() {
+  const startedAt = new Date().toISOString();
+  const gitRev = getGitRev();
+  const instanceIds = new Set<string>();
+  console.log(`Run: ${startedAt} | rev=${gitRev} | target=${BASE} | node=${process.version} | env=${process.env.NODE_ENV ?? 'default'}`);
   console.log(`Connecting ${CLIENT_COUNT} concurrent WS clients to ${WS_BASE}/ws?matchId=demo ...`);
   const clients: ClientStats[] = [];
   let measuring = false;
@@ -39,8 +52,11 @@ async function main() {
         });
         ws.on('message', (raw) => {
           try {
-            const msg = JSON.parse(raw.toString()) as { type: string; seq?: number; ball?: { emittedAt: string } };
-            if (msg.type === 'connected') done();
+            const msg = JSON.parse(raw.toString()) as { type: string; seq?: number; instanceId?: string; ball?: { emittedAt: string } };
+            if (msg.type === 'connected') {
+              if (typeof msg.instanceId === 'string') instanceIds.add(msg.instanceId);
+              done();
+            }
             if (measuring && msg.type === 'ball' && typeof msg.seq === 'number') {
               const latency = Date.now() - Date.parse(msg.ball?.emittedAt ?? '');
               const previous = Array.from(stats.received.keys()).at(-1);
@@ -82,6 +98,7 @@ async function main() {
     }
   }
 
+  console.log(`Instances serving sockets: ${Array.from(instanceIds).join(', ') || 'unknown'}`);
   console.log(`Observed ${allSeqs.size} unique live balls; ${fullDeliveryBalls} delivered to ALL ${connectedCount} clients.`);
   console.log(`Worst-case fan-out spread across all clients: ${maxSpreadMs.toFixed(1)} ms (SLA: < 1000 ms)`);
 

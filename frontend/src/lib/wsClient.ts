@@ -1,3 +1,5 @@
+import { getNodeWsPath } from './api';
+
 export type WsConnectionState = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
 export interface WsClientOptions {
@@ -12,7 +14,8 @@ function buildWsUrl(matchId: string, since: number): string {
   const origin = configured
     ? configured
     : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`;
-  return `${origin}/ws?matchId=${encodeURIComponent(matchId)}&since=${encodeURIComponent(String(since))}`;
+  const path = configured ? '/ws' : getNodeWsPath();
+  return `${origin}${path}?matchId=${encodeURIComponent(matchId)}&since=${encodeURIComponent(String(since))}`;
 }
 
 /**

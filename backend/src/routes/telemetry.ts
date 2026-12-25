@@ -19,6 +19,7 @@ telemetryRouter.get('/', async (req, res, next) => {
     res.json(
       telemetry.snapshot({
         instanceId: env.INSTANCE_ID,
+        environment: env.NODE_ENV,
         redisMode: getRedisMode(),
         matchId,
         lastSeq,

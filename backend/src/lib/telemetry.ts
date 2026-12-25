@@ -47,7 +47,14 @@ export const telemetry = {
     circuitState: 'closed' as 'closed' | 'open',
     circuitOpens: 0,
   },
-  snapshot(extra?: { instanceId: string; redisMode: 'redis' | 'memory'; matchId: string; lastSeq: number; pendingOutbox?: number }) {
+  snapshot(extra?: {
+    instanceId: string;
+    environment?: string;
+    redisMode: 'redis' | 'memory';
+    matchId: string;
+    lastSeq: number;
+    pendingOutbox?: number;
+  }) {
     return {
       startedAt: this.startedAt,
       uptimeSec: Math.floor(process.uptime()),

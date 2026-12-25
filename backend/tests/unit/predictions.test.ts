@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bucketForRuns,
   findSettleableOvers,
+  findUnplayedOvers,
   isOverLocked,
   rankLeaderboard,
   scorePrediction,
@@ -113,5 +114,50 @@ describe('predictions domain rules (M4)', () => {
       unsettled: [{ cycle: 2, innings: 1, over: 2 }],
     });
     expect(earlyEnd).toEqual([{ cycle: 2, innings: 1, over: 2, actualRuns: 7 }]);
+  });
+
+  it('closes unplayed future overs as voided without affecting ranking while still settling shortened overs', () => {
+    // Chase ends in over 3 (only 2 legal balls bowled, 7 runs scored)
+    const chaseBalls = [
+      { cycle: 3, innings: 2, over: 1, totalRuns: 8, isLegal: true },
+      { cycle: 3, innings: 2, over: 2, totalRuns: 10, isLegal: true },
+      { cycle: 3, innings: 2, over: 3, totalRuns: 6, isLegal: true },
+      { cycle: 3, innings: 2, over: 3, totalRuns: 1, isLegal: true },
+    ];
+    const unsettled = [
+      { cycle: 3, innings: 2, over: 3 },
+      { cycle: 3, innings: 2, over: 4 },
+      { cycle: 3, innings: 2, over: 5 },
+    ];
+
+    const settled = findSettleableOvers({
+      currentCycle: 3,
+      currentInnings: 2,
+      status: 'completed',
+      balls: chaseBalls,
+      unsettled,
+    });
+    expect(settled).toEqual([{ cycle: 3, innings: 2, over: 3, actualRuns: 7 }]);
+
+    const unplayed = findUnplayedOvers({
+      currentCycle: 3,
+      currentInnings: 2,
+      status: 'completed',
+      balls: chaseBalls,
+      unsettled,
+    });
+    expect(unplayed).toEqual([
+      { cycle: 3, innings: 2, over: 4, reason: 'Over not played — innings ended in over 3.' },
+      { cycle: 3, innings: 2, over: 5, reason: 'Over not played — innings ended in over 3.' },
+    ]);
+
+    const ranked = rankLeaderboard([
+      { userId: 'u1', name: 'Asha', points: 10, status: 'settled' },
+      { userId: 'u1', name: 'Asha', points: null, status: 'voided' },
+      { userId: 'u2', name: 'Vikram', points: null, status: 'voided' },
+    ]);
+    expect(ranked).toEqual([
+      { rank: 1, userId: 'u1', name: 'Asha', points: 10, exactHits: 1, adjacentHits: 0, settledCount: 1, pendingCount: 0 },
+    ]);
   });
 });

@@ -94,4 +94,14 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    port: 5173,
+    proxy: {
+      '/api': apiOrigin,
+      '/ws': {
+        target: apiOrigin.replace(/^http/, 'ws'),
+        ws: true,
+      },
+    },
+  },
 });

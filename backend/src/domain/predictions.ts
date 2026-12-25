@@ -76,6 +76,7 @@ export interface PredictionLeaderboardRow {
   userId: string;
   name: string;
   points: number | null;
+  status?: 'pending' | 'settled' | 'voided' | string;
 }
 
 export function rankLeaderboard(rows: PredictionLeaderboardRow[]): LeaderboardEntry[] {
@@ -85,6 +86,7 @@ export function rankLeaderboard(rows: PredictionLeaderboardRow[]): LeaderboardEn
   >();
 
   for (const r of rows) {
+    if (r.status === 'voided') continue;
     let agg = byUser.get(r.userId);
     if (!agg) {
       agg = { userId: r.userId, name: r.name, points: 0, exactHits: 0, adjacentHits: 0, settledCount: 0, pendingCount: 0 };
@@ -195,6 +197,65 @@ export function findSettleableOvers(params: {
         over: p.over,
         actualRuns: stats.runs,
       });
+    }
+  }
+
+  return results;
+}
+
+export interface UnplayedOver {
+  cycle: number;
+  innings: number;
+  over: number;
+  reason: string;
+}
+
+/**
+ * Finds pending predictions for future overs that never received a single
+ * delivery because the innings or match cycle ended early.
+ */
+export function findUnplayedOvers(params: {
+  currentCycle: number;
+  currentInnings: number;
+  status: MatchStatus;
+  balls: SettleableBallLike[];
+  unsettled: UnsettledPredictionKey[];
+}): UnplayedOver[] {
+  const { currentCycle, currentInnings, status, balls, unsettled } = params;
+
+  const playedKeys = new Set<string>();
+  const maxOverByCycleInnings = new Map<string, number>();
+  const maxInningsByCycle = new Map<number, number>();
+
+  for (const b of balls) {
+    playedKeys.add(`${b.cycle}:${b.innings}:${b.over}`);
+    const ciKey = `${b.cycle}:${b.innings}`;
+    maxOverByCycleInnings.set(ciKey, Math.max(maxOverByCycleInnings.get(ciKey) ?? 0, b.over));
+    maxInningsByCycle.set(b.cycle, Math.max(maxInningsByCycle.get(b.cycle) ?? 0, b.innings));
+  }
+
+  const seen = new Set<string>();
+  const results: UnplayedOver[] = [];
+
+  for (const p of unsettled) {
+    const key = `${p.cycle}:${p.innings}:${p.over}`;
+    if (seen.has(key) || playedKeys.has(key)) continue;
+    seen.add(key);
+
+    const maxInningsInCycle = maxInningsByCycle.get(p.cycle) ?? 0;
+    const endedByNewCycle = p.cycle < currentCycle;
+    const endedByNewInnings = maxInningsInCycle > p.innings;
+    const endedInCurrentCycle =
+      p.cycle === currentCycle &&
+      ((status === 'innings_break' && p.innings === 1) ||
+        (status === 'completed' && p.innings <= currentInnings));
+
+    if (endedByNewCycle || endedByNewInnings || endedInCurrentCycle) {
+      const lastOver = maxOverByCycleInnings.get(`${p.cycle}:${p.innings}`);
+      const reason = lastOver
+        ? `Over not played — innings ended in over ${lastOver}.`
+        : 'Over not played — innings ended before this over began.';
+      results.push({ cycle: p.cycle, innings: p.innings, over: p.over, reason });
     }
   }
 
