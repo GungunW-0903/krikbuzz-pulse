@@ -82,14 +82,19 @@ test('Ask citation works across tabs and handles match-cycle reset gracefully', 
     const matchRes = await request.get(`${API_BASE}/api/matches/demo`);
     const before = ((await matchRes.json()) as { match: { cycle: number; status: string; oversLimit: number; currentInnings: number } }).match;
     const startCycle = before.cycle;
-    // Fast-forward through the current cycle up to 120 balls max
+    // Fast-forward through the current cycle up to 30 chunks of 6 balls
     for (let i = 0; i < 30; i += 1) {
       const simRes = await request.post(`${API_BASE}/api/matches/demo/simulate`, {
         headers: { Authorization: `Bearer ${token}` },
         data: { event: 'dot', count: 6 },
       });
-      const simBody = (await simRes.json()) as { scoreboard: { cycle: number } };
-      if (simBody.scoreboard.cycle > startCycle) break;
+      if (!simRes.ok()) {
+        // Retry if live simulator committed a ball concurrently (409)
+        if (simRes.status() === 409) continue;
+        throw new Error(`simulate failed with ${simRes.status()}`);
+      }
+      const simBody = (await simRes.json()) as { scoreboard?: { cycle: number } };
+      if (simBody.scoreboard && simBody.scoreboard.cycle > startCycle) break;
     }
 
     await expect(page.getByText('Previous cycle')).toBeVisible({ timeout: 15_000 });
@@ -156,18 +161,22 @@ test('fan submits prediction and sees outcome after over settlement', async ({ p
   }
 
   await page.getByRole('button', { name: /0–5/i }).click();
-  await expect(page.getByText(/Your pick saved/i)).toBeVisible();
+  await expect(page.getByText(/Your pick saved/i).first()).toBeVisible();
 
   // Finish the current over and the predicted over with dots so it settles with +10 pts
   const afterPick = ((await (await request.get(`${API_BASE}/api/matches/demo`)).json()) as {
     match: { legalBalls: number; currentInnings: number; status: string };
   }).match;
   const toFinish = afterPick.status === 'innings_break' ? 6 : (6 - (afterPick.legalBalls % 6)) + 6;
-  for (let remaining = toFinish; remaining > 0; remaining -= 6) {
-    await request.post(`${API_BASE}/api/matches/demo/simulate`, {
+  for (let remaining = toFinish; remaining > 0; ) {
+    const batch = Math.min(6, remaining);
+    const simRes = await request.post(`${API_BASE}/api/matches/demo/simulate`, {
       headers: { Authorization: `Bearer ${token}` },
-      data: { event: 'dot', count: Math.min(6, remaining) },
+      data: { event: 'dot', count: batch },
     });
+    if (simRes.status() === 409) continue;
+    expect(simRes.ok()).toBeTruthy();
+    remaining -= batch;
   }
 
   await expect(page.getByText(/\+10 pts|\+3 pts|\+0 pts|Over not played/i).first()).toBeVisible({ timeout: 20_000 });

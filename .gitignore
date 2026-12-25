@@ -32,6 +32,10 @@ Thumbs.db
 coverage/
 **/coverage/
 .vitest/
+test-results/
+**/test-results/
+playwright-report/
+**/playwright-report/
 
 # Prisma generated local files / sqlite if ever used
 *.db
