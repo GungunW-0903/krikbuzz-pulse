@@ -15,7 +15,9 @@ export const matchesRouter = Router();
 // GET /api/matches — lists all matches including always-live id="demo"
 matchesRouter.get('/', async (_req, res, next) => {
   try {
-    const matches = await prisma.match.findMany({ orderBy: { createdAt: 'asc' } });
+    const matches = await prisma.match.findMany({
+      where: { NOT: { id: { startsWith: 'chase-' } } }, orderBy: { createdAt: 'asc' },
+    });
     const summaries = await Promise.all(
       matches.map(async (m) => {
         const full = await getMatchScoreboard(m.id);
@@ -88,6 +90,10 @@ const simulateSchema = z.object({
 matchesRouter.post('/:id/simulate', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const matchId = String(req.params.id);
+    if (matchId.startsWith('chase-')) {
+      res.status(409).json({ error: 'This room plays a fixed over.' });
+      return;
+    }
     const body = simulateSchema.parse(req.body ?? {});
     const count = body.count ?? 1;
     let lastResult = null;

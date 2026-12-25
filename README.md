@@ -188,6 +188,8 @@ TP_SEQ=4238 -> ASK={"toolsUsed":["get_turning_point"],"citations":[4238],"ground
 
 ## Walkthrough
 
+**Miss an over.** Choose **Open scripted chase** in the match centre. Open **Open live observer** in a second tab or send that link to a phone that can reach the same server. On the first screen, choose **Miss an over**. The observer follows seven deliveries live while the first screen pauses its WebSocket. On reconnect, compare 23 needed off 12 with 15 off six, then choose **View wicket #7** to focus the decisive delivery. **Run again** opens a fresh room. The regular demo continues independently. The scripted chase works as a guest with the deterministic commentary fallback.
+
 1. Open the match centre at http://localhost:5173 after running `docker compose up --build`. Select a recent delivery or a win probability marker to focus its commentary.
 2. Press **E** to open Engine Room. Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates. The client stores its last received sequence. The hub joins the room first, reads Postgres in batches through a fixed sequence, then drains newer buffered balls in order.
 3. Ask “Who is the top scorer?” and open a cited ball. Ask for the weather to see a refusal. The server builds verified sentences from stored deliveries. Gemini can select complete sentences. A failed numeric, entity or text check returns the computed answer.

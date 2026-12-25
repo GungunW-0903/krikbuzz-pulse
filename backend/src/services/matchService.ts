@@ -365,7 +365,8 @@ async function persistAndBroadcastSummary(matchId: string, cycle: number, inning
 // The first delivery after a break advances the innings/cycle in the same commit.
 export async function advanceMatchOneStep(
   matchId: string,
-  forcedEvent?: ForcedDeliveryEvent
+  forcedEvent?: ForcedDeliveryEvent,
+  script?: { expectedSeq: number; rng: () => number }
 ): Promise<{
   action: 'ball';
   ball: BallEvent;
@@ -377,6 +378,9 @@ export async function advanceMatchOneStep(
   }
 
   const { match, cycleBalls } = full;
+  if (script && match.lastSeq !== script.expectedSeq) {
+    throw Object.assign(new Error('Scripted delivery already advanced.'), { statusCode: 409 });
+  }
 
   const reset = match.status === 'completed';
   const activeMatch: Match = reset ? {
@@ -395,7 +399,7 @@ export async function advanceMatchOneStep(
     activeMatch.currentInnings
   );
 
-  const delivery = generateDelivery(liveState, activeMatch.oversLimit, forcedEvent);
+  const delivery = generateDelivery(liveState, activeMatch.oversLimit, forcedEvent, script?.rng);
 
   const newLegalBalls = liveState.legalBalls + (delivery.isLegal ? 1 : 0);
   const newRuns = liveState.runs + delivery.totalRuns;

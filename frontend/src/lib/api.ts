@@ -87,6 +87,8 @@ async function requestWithCacheMeta<T>(path: string, init?: RequestInit): Promis
 
 export const api = {
   getApiBase: () => API_BASE,
+  createChase: () => request<{ matchId: string }>('/api/chases', { method: 'POST' }),
+  playChase: (id: string) => request<{ lastSeq: number }>(`/api/chases/${id}/play`, { method: 'POST' }),
 
   signup: (email: string, password: string, name: string) =>
     request<{ token: string; user: PublicUser }>('/api/auth/signup', {

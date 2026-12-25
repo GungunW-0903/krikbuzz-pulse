@@ -11,6 +11,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { healthRouter } from './routes/health.js';
 import { authRouter } from './routes/auth.js';
 import { matchesRouter } from './routes/matches.js';
+import { chasesRouter } from './routes/chases.js';
 import { predictionsRouter } from './routes/predictions.js';
 import { chatRouter } from './routes/chat.js';
 import { askRouter } from './routes/ask.js';
@@ -52,6 +53,7 @@ export function createApp() {
   app.use('/api/matches/:id/chat', chatRouter);
   app.use('/api/matches/:id/ask', askRouter);
   app.use('/api/matches/:id/telemetry', telemetryRouter);
+  app.use('/api/chases', chasesRouter);
   app.use('/api/matches', matchesRouter);
   app.use('/api/push', pushRouter);
 

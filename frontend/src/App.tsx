@@ -1,4 +1,6 @@
 import { Stadium } from './components/Stadium';
+import { ChaseDemo } from './components/ChaseDemo';
+import { PulseBrand } from './components/PulseBrand';
 import { motion } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
 import { addRecoveredBall, type ReplayRecap } from './lib/replayRecap';
@@ -30,7 +32,11 @@ import { InningsSummaryBanner } from './components/InningsSummaryBanner';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { ScoreboardHero } from './components/ScoreboardHero';
 
-const MATCH_ID = 'demo';
+const params = new URLSearchParams(window.location.search);
+const roomId = params.get('chase') ?? '';
+const chaseRoom = /^chase-[0-9a-f-]{36}$/.test(roomId);
+const MATCH_ID = chaseRoom ? roomId : 'demo';
+const observer = chaseRoom && params.get('watch') === '1';
 type MobileTab = 'feed' | 'charts' | 'predict' | 'chat' | 'ask';
 
 function mergeBallsBySeq(existing: BallEvent[], incoming: BallEvent[]): BallEvent[] {
@@ -61,6 +67,8 @@ export function App() {
   const [user, setUser] = useState<PublicUser | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [missingOver, setMissingOver] = useState(false);
+  const pauseFeed = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [offlineBanner, setOfflineBanner] = useState(!navigator.onLine);
   const [wsState, setWsState] = useState<WsConnectionState>('connecting');
@@ -235,6 +243,7 @@ export function App() {
   // Browser online/offline listeners for PWA banner + automatic catch-up
   useEffect(() => {
     const onOnline = () => {
+      if (pauseFeed.current) return;
       showToast('Back online — syncing missed balls...');
       if (wsClientRef.current) wsClientRef.current.connect();
       else void hydrateMatch();
@@ -426,7 +435,7 @@ export function App() {
       onStateChange: setWsState,
     });
     wsClientRef.current = client;
-    client.connect();
+    if (!pauseFeed.current) client.connect();
     return () => {
       client.disconnect();
       wsClientRef.current = null;
@@ -442,6 +451,7 @@ export function App() {
 
   // Keyboard shortcuts (M7 accessibility): "/" -> Ask, "C" -> Chat, "E" -> Engine Room, "Esc" -> Close overlays
   useEffect(() => {
+    if (chaseRoom) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -510,6 +520,23 @@ export function App() {
     }, 1000);
   }, [chaosRunning]);
 
+  async function missScriptedOver() {
+    if (!chaseRoom || observer || pauseFeed.current || wsState !== 'live') return;
+    pauseFeed.current = true;
+    setMissingOver(true);
+    setRecovery(null);
+    wsClientRef.current?.disconnect();
+    try {
+      await api.playChase(MATCH_ID);
+    } catch {
+      showToast('Playback interrupted. Reconnecting to the last recorded delivery.');
+    } finally {
+      pauseFeed.current = false;
+      setMissingOver(false);
+      wsClientRef.current?.connect();
+    }
+  }
+
   const handleSimulate = useCallback(
     async (event?: string) => {
       setSimBusy(true);
@@ -558,7 +585,14 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col pb-20 lg:pb-8">
-      <BroadcastHeader
+      {chaseRoom ? <header className="masthead border-b border-white/10">
+        <div className="mx-auto flex max-w-[1680px] items-center justify-between">
+          <PulseBrand />
+          <span role="status" className="text-xs font-bold uppercase tracking-wide text-slate-300">
+            {missingOver ? 'Feed paused' : wsState === 'live' ? 'Connected' : wsState}
+          </span>
+        </div>
+      </header> : <BroadcastHeader
         wsState={wsState}
         instanceId={instanceId}
         lastE2eMs={lastE2eMs}
@@ -570,7 +604,7 @@ export function App() {
         onOpenEngineRoom={() => setEngineOpen(true)}
         onOpenAuth={() => setAuthOpen(true)}
         onLogout={handleLogout}
-      />
+      />}
 
       {offlineBanner && (
         <div role="status" aria-live="polite" className="bg-amber-500/20 border-b border-amber-400/35 px-4 py-1.5 text-center text-xs font-semibold text-amber-200 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
@@ -590,8 +624,13 @@ export function App() {
       )}
 
       <main className="match-page mx-auto w-full max-w-[1680px] flex-1">
+        <ChaseDemo room={chaseRoom} observer={observer} live={wsState === 'live' && !chaosRunning}
+          finished={Boolean(chaseRoom && scoreboard && scoreboard.lastSeq >= 7)}
+          busy={missingOver} onMiss={() => void missScriptedOver()} />
         {recovery && !offlineBanner && scoreboard && (
           <ReplayRecapCard recap={recovery}
+            chase={scoreboard.cycle === recovery.last.cycle && recovery.last.innings === 2 && scoreboard.target !== null
+              ? { target: scoreboard.target, oversLimit: scoreboard.oversLimit } : undefined}
             canJump={balls.some(ball => ball.seq === recovery.highlight.seq)}
             onJump={handleJumpToSeq} onDismiss={() => setRecovery(null)} />
         )}
@@ -627,7 +666,7 @@ export function App() {
                 scoreboard={scoreboard}
                 balls={balls}
                 flashEvent={flashEvent}
-                isAdmin={user?.role === 'admin'}
+                isAdmin={!chaseRoom && user?.role === 'admin'}
                 simBusy={simBusy}
                 onSimulate={(ev) => void handleSimulate(ev)}
                 onJumpToSeq={handleJumpToSeq}
@@ -635,7 +674,7 @@ export function App() {
 
               <InningsSummaryBanner summaries={scoreboard.summaries} />
 
-              {desktop ? (
+              {chaseRoom ? <BallFeed balls={balls} highlightedSeq={highlightedSeq} /> : desktop ? (
               <div className="console match-desk">
                 <section className="match-coverage studio-panel" aria-label="Match coverage">
                   <div className="coverage-nav" role="group" aria-label="Coverage view">
@@ -774,7 +813,7 @@ export function App() {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav
+      {!chaseRoom && <nav
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-white/10 bg-[#050911]/95 backdrop-blur-xl lg:hidden"
         aria-label="Match centre sections"
       >
@@ -806,7 +845,7 @@ export function App() {
             </button>
           );
         })}
-      </nav>
+      </nav>}
 
       <EngineRoomDrawer
         open={engineOpen}

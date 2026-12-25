@@ -54,6 +54,7 @@ jobs:
           curl --fail --retry 12 --retry-connrefused --retry-delay 1 "$TARGET_URL/api/health"
           npm run test:season
           npm run test:contract
+          npx tsx tests/contract/chase.test.ts
       - name: Receive the leader's deliveries through a Redis follower
         run: |
           node dist/server.js &

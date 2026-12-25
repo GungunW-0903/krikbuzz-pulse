@@ -3,6 +3,7 @@ import type { BallEvent } from '../types';
 export interface ReplayRecap {
   count: number;
   inningsCount: number;
+  legalBalls: number;
   runs: number;
   wickets: number;
   last: BallEvent;
@@ -26,6 +27,7 @@ export function addRecoveredBall(prior: ReplayRecap | null, ball: BallEvent, bef
   return {
     count: (prior?.count ?? 0) + 1,
     inningsCount: (segment?.inningsCount ?? 0) + 1,
+    legalBalls: (segment?.legalBalls ?? 0) + Number(ball.isLegal),
     runs: (segment?.runs ?? 0) + ball.totalRuns,
     wickets: (segment?.wickets ?? 0) + Number(ball.isWicket),
     last: ball,
