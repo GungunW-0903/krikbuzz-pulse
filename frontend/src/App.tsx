@@ -1,6 +1,21 @@
-import { Stadium } from './components/Stadium';
+import { Stadium, type BallFlashEvent } from './components/Stadium';
 import { ChaseDemo } from './components/ChaseDemo';
+import { OverCompleteCard, type OverCompleteSummary } from './components/OverCompleteCard';
 import { PulseBrand } from './components/PulseBrand';
+import { VoiceToggle } from './components/VoiceToggle';
+import {
+  buildBallSpeechText,
+  buildOverSummarySpeechText,
+  getSelectedVoiceLabel,
+  getVoiceProsody,
+  loadVoiceLang,
+  preloadVoices,
+  saveVoiceLang,
+  shouldUseRomanizedHindi,
+  speakCommentary,
+  stopSpeech,
+  type VoiceLang,
+} from './lib/voiceCommentary';
 import { motion } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
 import { addRecoveredBall, type ReplayRecap } from './lib/replayRecap';
@@ -92,12 +107,11 @@ export function App() {
   const [simBusy, setSimBusy] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
-  const [flashEvent, setFlashEvent] = useState<{
-    id: number;
-    kind: 'four' | 'six' | 'wicket';
-    label: string;
-    sub: string;
-  } | null>(null);
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => loadVoiceLang());
+  const voiceLangRef = useRef<VoiceLang>(voiceLang);
+  voiceLangRef.current = voiceLang;
+  const [flashEvent, setFlashEvent] = useState<BallFlashEvent | null>(null);
+  const [overSummary, setOverSummary] = useState<OverCompleteSummary | null>(null);
 
   // 8s Chaos Replay Lab state
   const [chaosRunning, setChaosRunning] = useState(false);
@@ -117,6 +131,40 @@ export function App() {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3600);
   }, []);
+
+  useEffect(() => {
+    preloadVoices();
+    return () => stopSpeech();
+  }, []);
+
+  const handleChangeVoiceLang = useCallback((lang: VoiceLang) => {
+    setVoiceLang(lang);
+    saveVoiceLang(lang);
+    if (lang === 'off') {
+      stopSpeech();
+      showToast('Voice commentary muted.');
+      return;
+    }
+    const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
+    const ok = speakCommentary(
+      lang === 'hi'
+        ? (useHinglish ? 'Hindi live commentary chalu hai.' : 'हिन्दी लाइव कमेंट्री चालू है।')
+        : 'English live commentary enabled.',
+      lang,
+      {
+        immediate: true,
+        fallbackText: lang === 'hi' ? 'Hindi live commentary chalu hai.' : 'English live commentary enabled.',
+        onError: (reason) => showToast(`Browser voice error: ${reason}. Check audio/voice settings.`),
+      }
+    );
+    if (!ok) {
+      showToast('Voice commentary is not supported in this browser.');
+    } else if (useHinglish) {
+      showToast(`Hinglish fallback (${getSelectedVoiceLabel(lang)})`);
+    } else {
+      showToast(`${lang === 'hi' ? 'Hindi' : 'English'} voice: ${getSelectedVoiceLabel(lang)}`);
+    }
+  }, [showToast]);
 
   const [ready, setReady] = useState(false);
   const [snapshotSavedAt, setSnapshotSavedAt] = useState<string | null>(null);
@@ -337,29 +385,103 @@ export function App() {
           return next;
         });
 
-        // Trigger kinetic broadcast flash banner on big moments (live only)
+        // Trigger kinetic broadcast flash animation for every live delivery (strictly grounded facts!)
         if (!replayed && !catchingUp) {
+          const sLast = ball.striker.split(' ').slice(-1)[0];
+          const bLast = ball.bowler.split(' ').slice(-1)[0];
           if (ball.isWicket) {
+            const outLast = (ball.dismissed ?? ball.striker).split(' ').slice(-1)[0];
             setFlashEvent({
               id: ball.seq,
               kind: 'wicket',
-              label: 'WICKET!',
-              sub: `${ball.dismissed ?? ball.striker} (${ball.wicketKind ?? 'out'})`,
+              label: 'WICKET',
+              sub: `${outLast} · ${ball.wicketKind ?? 'out'}`,
+            });
+          } else if (ball.extraType === 'wide') {
+            setFlashEvent({
+              id: ball.seq,
+              kind: 'wide',
+              label: 'WIDE',
+              sub: `${bLast} · +${ball.totalRuns}`,
+            });
+          } else if (ball.extraType === 'noball') {
+            setFlashEvent({
+              id: ball.seq,
+              kind: 'noball',
+              label: ball.runsOffBat > 0 ? `NB+${ball.runsOffBat}` : 'NO BALL',
+              sub: `${bLast} · +${ball.totalRuns} total`,
             });
           } else if (ball.isSix) {
             setFlashEvent({
               id: ball.seq,
               kind: 'six',
-              label: 'MAXIMUM · 6',
-              sub: `${ball.striker} launches ${ball.bowler.split(' ').slice(-1)[0]}`,
+              label: 'SIX',
+              sub: `${sLast} off ${bLast}`,
             });
           } else if (ball.isBoundary) {
             setFlashEvent({
               id: ball.seq,
               kind: 'four',
-              label: 'FOUR!',
-              sub: `${ball.striker} threads the gap`,
+              label: 'FOUR',
+              sub: `${sLast} off ${bLast}`,
             });
+          } else if (ball.runsOffBat === 0) {
+            setFlashEvent({
+              id: ball.seq,
+              kind: 'dot',
+              label: 'NO RUN',
+              sub: `${bLast} to ${sLast}`,
+            });
+          } else {
+            setFlashEvent({
+              id: ball.seq,
+              kind: 'run',
+              label: `${ball.runsOffBat} ${ball.runsOffBat === 1 ? 'RUN' : 'RUNS'}`,
+              sub: `${sLast} off ${bLast}`,
+            });
+          }
+
+          const completedOver = ball.isLegal && ball.legalBalls > 0 && ball.legalBalls % 6 === 0;
+          const snapForOver = msg.scoreboard as MatchScoreboard | undefined;
+          let overSummaryData: OverCompleteSummary | null = null;
+          if (completedOver && snapForOver?.inningsCards) {
+            const card = snapForOver.inningsCards.find((c) => c.innings === ball.innings);
+            const overRow = card?.overs.find((o) => o.over === ball.over);
+            const finishingBowler = card?.bowlers.find((bw) => bw.name === ball.bowler) ?? null;
+            const creaseBatters = [snapForOver.striker, snapForOver.nonStriker].filter(
+              (b): b is NonNullable<MatchScoreboard['striker']> => Boolean(b)
+            );
+            overSummaryData = {
+              id: `${ball.cycle}-${ball.innings}-${ball.over}-${ball.seq}`,
+              over: ball.over,
+              innings: ball.innings,
+              battingTeam: ball.battingTeam,
+              bowlingTeam: ball.bowlingTeam,
+              overRuns: overRow?.runs ?? 0,
+              overWickets: overRow?.wickets ?? 0,
+              labels: overRow?.labels ?? [],
+              inningsRuns: ball.inningsRuns,
+              inningsWickets: ball.inningsWickets,
+              oversDisplay: ball.oversDisplay,
+              oversLimit: snapForOver.oversLimit,
+              batters: creaseBatters,
+              bowler: finishingBowler,
+            };
+            setOverSummary(overSummaryData);
+          }
+
+          if (voiceLangRef.current !== 'off') {
+            const lang = voiceLangRef.current;
+            const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
+            if (overSummaryData) {
+              const spoken = buildOverSummarySpeechText(overSummaryData, lang, useHinglish);
+              const fallbackText = buildOverSummarySpeechText(overSummaryData, 'hi', true);
+              speakCommentary(spoken, lang, { rate: 0.90, pitch: 1.0, protectMs: 6500, fallbackText });
+            } else {
+              const spoken = buildBallSpeechText(ball, lang, useHinglish);
+              const fallbackText = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : spoken;
+              speakCommentary(spoken, lang, { ...getVoiceProsody(ball), fallbackText });
+            }
           }
         }
 
@@ -448,6 +570,13 @@ export function App() {
     const t = setTimeout(() => setFlashEvent(null), 2200);
     return () => clearTimeout(t);
   }, [flashEvent]);
+
+  // Auto-dismiss end-of-over summary card after 6.5s
+  useEffect(() => {
+    if (!overSummary) return;
+    const t = setTimeout(() => setOverSummary(null), 6500);
+    return () => clearTimeout(t);
+  }, [overSummary]);
 
   // Keyboard shortcuts (M7 accessibility): "/" -> Ask, "C" -> Chat, "E" -> Engine Room, "Esc" -> Close overlays
   useEffect(() => {
@@ -591,11 +720,14 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col pb-20 lg:pb-8">
       {chaseRoom ? <header className="masthead border-b border-white/10">
-        <div className="mx-auto flex max-w-[1680px] items-center justify-between">
+        <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-2">
           <PulseBrand />
-          <span role="status" className="text-xs font-bold uppercase tracking-wide text-slate-300">
-            {missingOver ? 'Feed paused' : wsState === 'live' ? 'Connected' : wsState}
-          </span>
+          <div className="flex items-center gap-2">
+            <VoiceToggle value={voiceLang} onChange={handleChangeVoiceLang} />
+            <span role="status" className="text-xs font-bold uppercase tracking-wide text-slate-300">
+              {missingOver ? 'Feed paused' : wsState === 'live' ? 'Connected' : wsState}
+            </span>
+          </div>
         </div>
       </header> : <BroadcastHeader
         wsState={wsState}
@@ -605,6 +737,8 @@ export function App() {
         user={user}
         pushEnabled={pushEnabled}
         pushBusy={pushBusy}
+        voiceLang={voiceLang}
+        onChangeVoiceLang={handleChangeVoiceLang}
         onTogglePush={() => void handleTogglePush()}
         onOpenEngineRoom={() => setEngineOpen(true)}
         onOpenAuth={() => setAuthOpen(true)}
@@ -639,6 +773,7 @@ export function App() {
             canJump={balls.some(ball => ball.seq === recovery.highlight.seq)}
             onJump={handleJumpToSeq} onDismiss={() => setRecovery(null)} />
         )}
+        <OverCompleteCard summary={overSummary} onDismiss={() => setOverSummary(null)} />
         {loading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading live match">
             <div className="h-56 rounded-2xl shimmer-bar" />

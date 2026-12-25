@@ -30,7 +30,7 @@ chasesRouter.post('/', async (_req, res) => {
 
 async function playOver(id: string, since: number) {
   for (let seq = since; seq < deliveries.length; seq++) {
-    await delay(850);
+    await delay(1400);
     try {
       // The match writer checks the sequence again in its transaction. Concurrent
       // requests on different API instances can commit each scripted ball only once.

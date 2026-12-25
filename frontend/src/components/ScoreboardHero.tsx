@@ -1,13 +1,13 @@
 import { LivePlayerCard } from './LivePlayerCard';
 import { motion } from 'framer-motion';
-import { Stadium } from './Stadium';
+import { Stadium, type BallFlashEvent } from './Stadium';
 import { Flame, MapPin, Radio, ShieldAlert, Zap } from 'lucide-react';
 import type { BallEvent, MatchScoreboard } from '../types';
 
 interface ScoreboardHeroProps {
   scoreboard: MatchScoreboard;
   balls: BallEvent[];
-  flashEvent: { id: number; kind: 'four' | 'six' | 'wicket'; label: string; sub: string } | null;
+  flashEvent: BallFlashEvent | null;
   isAdmin: boolean;
   simBusy: boolean;
   onSimulate: (event?: string) => void;
@@ -50,7 +50,11 @@ export function ScoreboardHero({
             ? 'ring-2 ring-amber-400/60 shadow-[0_0_32px_-8px_rgba(245,158,11,0.5)]'
             : flashEvent?.kind === 'four'
               ? 'ring-2 ring-emerald-400/60 shadow-[0_0_32px_-8px_rgba(16,185,129,0.5)]'
-              : ''
+              : flashEvent?.kind === 'wide'
+                ? 'ring-1 ring-sky-400/50 shadow-[0_0_24px_-10px_rgba(56,189,248,0.45)]'
+                : flashEvent?.kind === 'noball'
+                  ? 'ring-1 ring-orange-400/60 shadow-[0_0_24px_-10px_rgba(251,146,60,0.45)]'
+                  : ''
       }`}
       aria-label="Live match scoreboard"
     >
@@ -88,11 +92,19 @@ export function ScoreboardHero({
                   ? 'bg-red-500 text-white'
                   : flashEvent.kind === 'six'
                     ? 'bg-amber-400 text-slate-950'
-                    : 'bg-emerald-400 text-slate-950'
+                    : flashEvent.kind === 'four'
+                      ? 'bg-emerald-400 text-slate-950'
+                      : flashEvent.kind === 'wide'
+                        ? 'bg-sky-400 text-slate-950'
+                        : flashEvent.kind === 'noball'
+                          ? 'bg-orange-400 text-slate-950'
+                          : flashEvent.kind === 'run'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-600/80 text-slate-100'
               }`}
             >
               <Zap className="h-3 w-3 fill-current" />
-              {flashEvent.sub}
+              {flashEvent.label} · {flashEvent.sub}
             </span>
           )}
           <span className="font-mono-num text-slate-400">

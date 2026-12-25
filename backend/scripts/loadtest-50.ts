@@ -76,8 +76,8 @@ async function main() {
 
   measuring = true;
   const connectedCount = clients.filter((c) => c.connected).length;
-  console.log(`Connected: ${connectedCount}/${CLIENT_COUNT}. Listening for 9 seconds...`);
-  await new Promise((r) => setTimeout(r, 9000));
+  console.log(`Connected: ${connectedCount}/${CLIENT_COUNT}. Listening for 10 seconds...`);
+  await new Promise((r) => setTimeout(r, 10_000));
 
   measuring = false;
   for (const ws of sockets) ws.close();

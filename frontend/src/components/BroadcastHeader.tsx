@@ -9,8 +9,10 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { PulseBrand } from './PulseBrand';
+import { VoiceToggle } from './VoiceToggle';
 import type { PublicUser } from '../types';
 import type { WsConnectionState } from '../lib/wsClient';
+import type { VoiceLang } from '../lib/voiceCommentary';
 
 interface HeaderProps {
   wsState: WsConnectionState;
@@ -20,6 +22,8 @@ interface HeaderProps {
   user: PublicUser | null;
   pushEnabled: boolean;
   pushBusy: boolean;
+  voiceLang: VoiceLang;
+  onChangeVoiceLang: (lang: VoiceLang) => void;
   onTogglePush: () => void;
   onOpenEngineRoom: () => void;
   onOpenAuth: () => void;
@@ -34,6 +38,8 @@ export function BroadcastHeader({
   user,
   pushEnabled,
   pushBusy,
+  voiceLang,
+  onChangeVoiceLang,
   onTogglePush,
   onOpenEngineRoom,
   onOpenAuth,
@@ -65,7 +71,7 @@ export function BroadcastHeader({
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-live-dot" />
                 <span>LIVE</span>
                 <Wifi className="h-3 w-3 hidden sm:inline" />
-                <span className="font-mono-num text-[10px] text-emerald-200/90 border-l border-emerald-500/25 pl-1.5">
+                <span className="hidden sm:inline font-mono-num text-[10px] text-emerald-200/90 border-l border-emerald-500/25 pl-1.5">
                   {instanceId}
                 </span>
                 {lastE2eMs !== null && (
@@ -96,6 +102,9 @@ export function BroadcastHeader({
             <span className="hidden sm:inline">Engine Room</span>
             <kbd className="hidden lg:inline rounded bg-white/10 px-1 py-0.2 font-mono-num text-[10px] text-slate-400">E</kbd>
           </button>
+
+          {/* Voice Commentary Toggle (OFF | EN | HI) */}
+          <VoiceToggle value={voiceLang} onChange={onChangeVoiceLang} />
 
           {/* Web Push Wicket Alerts Toggle */}
           <button

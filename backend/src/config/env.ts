@@ -23,7 +23,7 @@ const envSchema = z
       .optional()
       .default('true')
       .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
-    SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(2500),
+    SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(3000),
     MAX_OVERS_PER_INNINGS: z.coerce.number().int().min(2).max(20).default(5),
     ADMIN_EMAIL: z.string().email().default('admin@krikbuzz.live'),
     ADMIN_PASSWORD: z.string().min(8).default('Admin@Krikbuzz2026!'),
