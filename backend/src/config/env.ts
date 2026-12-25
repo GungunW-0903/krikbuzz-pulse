@@ -50,5 +50,5 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const corsOrigins = env.CORS_ORIGIN.split(',')
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
