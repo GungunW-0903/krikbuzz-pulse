@@ -5,9 +5,11 @@ services:
     plan: free
     rootDir: backend
     buildCommand: npm ci --include=dev && npm run build
-    startCommand: npx prisma db push --skip-generate && npm run prisma:seed && npm start
+    startCommand: npx prisma db push --skip-generate && npm start
     healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: INSTANCE_ID
