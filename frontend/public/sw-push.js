@@ -1,4 +1,13 @@
 /* Service Worker push handler imported by vite-plugin-pwa */
+const LEGACY_PRIVATE_MATCH_CACHE = 'krikbuzz-matches-api';
+
+// Delete the legacy over-broad runtime cache that previously captured /predictions/me.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.delete(LEGACY_PRIVATE_MATCH_CACHE).catch(() => {})
+  );
+});
+
 self.addEventListener('push', (event) => {
   let payload = { title: 'Krikbuzz Pulse', body: 'Wicket alert!', url: '/' };
   try {

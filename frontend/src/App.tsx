@@ -111,45 +111,83 @@ export function App() {
   }, []);
 
   const [ready, setReady] = useState(false);
+  const [snapshotSavedAt, setSnapshotSavedAt] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<ReplayRecap | null>(null);
   const pendingRecap = useRef<ReplayRecap | null>(null);
   const hasWatched = useRef(false);
   const lastPlay = useRef<{ cycle: number; innings: number } | null>(null);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
+
   useEffect(() => {
     if (!scoreboard || offlineBanner) return;
+    const savedAt = new Date().toISOString();
+    setSnapshotSavedAt(savedAt);
     void saveOfflineSnapshot({
       matchId: MATCH_ID, scoreboard, balls,
       lastSeq: Math.min(scoreboard.lastSeq, lastSeqRef.current),
-      savedAt: new Date().toISOString(),
+      savedAt,
     });
   }, [scoreboard, balls, offlineBanner]);
 
   const hydrateMatch = useCallback(async () => {
     try {
-      const matchRes = await api.getMatch(MATCH_ID);
-      const [ballsRes, chatRes, lbRes] = await Promise.all([
-        api.getBallsSince(MATCH_ID, matchRes.match.cycleStartSeq),
-        api.getChat(MATCH_ID),
-        api.getLeaderboard(MATCH_ID),
-      ]);
-      setScoreboard(prev => prev && prev.lastSeq > matchRes.match.lastSeq ? prev : matchRes.match);
-      setBalls(prev => mergeBallsBySeq(prev.filter(ball => ball.cycle >= matchRes.match.cycle), ballsRes.balls));
-      setChatMessages(chatRes.messages);
-      setLeaderboard(lbRes.leaderboard);
-      // Resume at the snapshot boundary. Any balls fetched concurrently are deduplicated.
-      if (!wsClientRef.current && matchRes.match.lastSeq >= lastSeqRef.current) {
-        lastSeqRef.current = matchRes.match.lastSeq;
-        lastPlay.current = { cycle: matchRes.match.cycle, innings: matchRes.match.currentInnings };
+      const matchRes = await api.getMatchWithMeta(MATCH_ID);
+      const liveMatch = matchRes.data.match;
+      const isFromCache = matchRes.fromCache;
+
+      // Always render the scoreboard independently — a chat or leaderboard error must NEVER hide the score!
+      setScoreboard((prev) => (prev && prev.lastSeq > liveMatch.lastSeq ? prev : liveMatch));
+      if (!wsClientRef.current && liveMatch.lastSeq >= lastSeqRef.current) {
+        lastSeqRef.current = liveMatch.lastSeq;
+        lastPlay.current = { cycle: liveMatch.cycle, innings: liveMatch.currentInnings };
+      }
+
+      if (isFromCache) {
+        // A SW-cached response is NOT proof we are back online — preserve offline banner & snapshot time.
+        const cached = await loadOfflineSnapshot(MATCH_ID);
+        setSnapshotSavedAt(matchRes.cachedAt ?? cached?.savedAt ?? null);
+        setOfflineBanner(true);
+        hasWatched.current = true;
+      } else {
+        setOfflineBanner(false);
+        setSnapshotSavedAt(new Date().toISOString());
       }
       setError(null);
-      setOfflineBanner(false);
       setReady(true);
+
+      // Fetch balls, chat, and leaderboard independently so a failure in any secondary panel never breaks the match.
+      const [ballsResult, chatResult, lbResult] = await Promise.allSettled([
+        api.getBallsSinceWithMeta(MATCH_ID, liveMatch.cycleStartSeq),
+        isFromCache ? Promise.reject(new Error('offline')) : api.getChat(MATCH_ID),
+        api.getLeaderboard(MATCH_ID),
+      ]);
+
+      if (ballsResult.status === 'fulfilled') {
+        const fetchedBalls = ballsResult.value.data.balls;
+        setBalls((prev) => mergeBallsBySeq(prev.filter((ball) => ball.cycle >= liveMatch.cycle), fetchedBalls));
+      } else if (isFromCache) {
+        const cached = await loadOfflineSnapshot(MATCH_ID);
+        if (cached && cached.balls.length > 0) {
+          setBalls((prev) => (prev.length > 0 ? prev : cached.balls));
+        }
+      }
+      if (chatResult.status === 'fulfilled') {
+        setChatMessages(chatResult.value.messages);
+      }
+      if (lbResult.status === 'fulfilled') {
+        setLeaderboard(lbResult.value.leaderboard);
+      }
     } catch {
-      // Offline PWA fallback: hydrate immediately from IndexedDB!
+      // Offline PWA fallback: hydrate immediately from IndexedDB with its original snapshot time!
       const cached = await loadOfflineSnapshot(MATCH_ID);
       if (!wsClientRef.current && cached && cached.lastSeq >= lastSeqRef.current) {
         setScoreboard(cached.scoreboard);
         setBalls(cached.balls);
+        setSnapshotSavedAt(cached.savedAt);
         lastSeqRef.current = cached.lastSeq;
         lastPlay.current = { cycle: cached.scoreboard.cycle, innings: cached.scoreboard.currentInnings };
         hasWatched.current = true;
@@ -175,17 +213,19 @@ export function App() {
       });
   }, []);
 
-  // Load user's predictions whenever auth changes
+  // Load user's predictions whenever auth changes (clear immediately & guard stale responses across account switches)
   useEffect(() => {
-    if (!user) {
-      setMyPredictions([]);
-      return;
-    }
+    setMyPredictions([]);
+    if (!user) return;
+    let cancelled = false;
     api
       .getMyPredictions(MATCH_ID)
-      .then((res) => setMyPredictions(res.predictions))
+      .then((res) => {
+        if (!cancelled && isMountedRef.current) setMyPredictions(res.predictions);
+      })
       .catch(() => {});
-  }, [user, scoreboard?.cycle, wsState]);
+    return () => { cancelled = true; };
+  }, [user?.id, scoreboard?.cycle, wsState]);
 
   // Initial load
   useEffect(() => {
@@ -195,7 +235,6 @@ export function App() {
   // Browser online/offline listeners for PWA banner + automatic catch-up
   useEffect(() => {
     const onOnline = () => {
-      setOfflineBanner(false);
       showToast('Back online — syncing missed balls...');
       if (wsClientRef.current) wsClientRef.current.connect();
       else void hydrateMatch();
@@ -508,6 +547,10 @@ export function App() {
     setStoredToken(null);
     setUser(null);
     setMyPredictions([]);
+    // Defense-in-depth: clear any legacy SW match cache on sign-out.
+    if (typeof caches !== 'undefined') {
+      void caches.delete('krikbuzz-matches-api').catch(() => {});
+    }
     showToast('Signed out.');
   }, [showToast]);
 
@@ -530,9 +573,13 @@ export function App() {
       />
 
       {offlineBanner && (
-        <div className="bg-amber-500/20 border-b border-amber-400/35 px-4 py-1.5 text-center text-xs font-semibold text-amber-200 flex items-center justify-center gap-2">
-          <WifiOff className="h-3.5 w-3.5" />
-          Offline PWA mode — showing cached scorecard from IndexedDB (will resync automatically via ?since={lastSeqRef.current})
+        <div role="status" aria-live="polite" className="bg-amber-500/20 border-b border-amber-400/35 px-4 py-1.5 text-center text-xs font-semibold text-amber-200 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+          <WifiOff className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            Offline mode — showing saved scorecard
+            {snapshotSavedAt ? ` from ${new Date(snapshotSavedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}
+            {' '}· resyncs automatically via ?since={lastSeqRef.current}
+          </span>
         </div>
       )}
 

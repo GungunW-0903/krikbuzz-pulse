@@ -41,7 +41,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestWithResponse<T>(path: string, init?: RequestInit): Promise<{ data: T; response: Response }> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -64,7 +64,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       payload
     );
   }
-  return payload as T;
+  return { data: payload as T, response: res };
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const { data } = await requestWithResponse<T>(path, init);
+  return data;
+}
+
+export interface CacheableResult<T> {
+  data: T;
+  fromCache: boolean;
+  cachedAt: string | null;
+}
+
+async function requestWithCacheMeta<T>(path: string, init?: RequestInit): Promise<CacheableResult<T>> {
+  const { data, response } = await requestWithResponse<T>(path, init);
+  const fromCache = response.headers.get('X-Krikbuzz-Cache') === 'offline';
+  const cachedAt = response.headers.get('X-Krikbuzz-Cached-At');
+  return { data, fromCache, cachedAt };
 }
 
 export const api = {
@@ -82,12 +100,18 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
-  me: () => request<{ user: PublicUser }>('/api/auth/me'),
+  me: () => request<{ user: PublicUser }>('/api/auth/me', { cache: 'no-store' }),
 
   getMatch: (matchId = 'demo') => request<{ match: MatchScoreboard }>(`/api/matches/${matchId}`),
 
+  getMatchWithMeta: (matchId = 'demo') =>
+    requestWithCacheMeta<{ match: MatchScoreboard }>(`/api/matches/${matchId}`),
+
   getBallsSince: (matchId = 'demo', since = 0) =>
     request<{ balls: BallEvent[]; lastSeq: number }>(`/api/matches/${matchId}/balls?since=${since}`),
+
+  getBallsSinceWithMeta: (matchId = 'demo', since = 0) =>
+    requestWithCacheMeta<{ balls: BallEvent[]; lastSeq: number }>(`/api/matches/${matchId}/balls?since=${since}`),
 
   submitPrediction: (matchId: string, innings: number, over: number, bucket: PredictionBucket) =>
     request<{ prediction: PredictionDTO }>(`/api/matches/${matchId}/predictions`, {
@@ -96,7 +120,7 @@ export const api = {
     }),
 
   getMyPredictions: (matchId = 'demo') =>
-    request<{ predictions: PredictionDTO[] }>(`/api/matches/${matchId}/predictions/me`),
+    request<{ predictions: PredictionDTO[] }>(`/api/matches/${matchId}/predictions/me`, { cache: 'no-store' }),
 
   getLeaderboard: (matchId = 'demo') =>
     request<{ leaderboard: LeaderboardEntry[] }>(`/api/matches/${matchId}/leaderboard`),
