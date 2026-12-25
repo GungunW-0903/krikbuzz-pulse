@@ -19,7 +19,8 @@
 
 [**Architecture Deep Dive**](./ARCHITECTURE.md) · [**Exact API & WS Contract**](./docs/API_CONTRACT.md) · [**100K Scaling Playbook**](./docs/SCALING_100K.md) · [**Changelog**](./CHANGELOG.md)
 
-> **Submission links:** *Public HTTPS URL and short walkthrough recording will be linked here once deployed.*
+> **Live Match Centre:** **[https://krikbuzz-pulse.wadhwagungun09.workers.dev](https://krikbuzz-pulse.wadhwagungun09.workers.dev)** · **API Health:** [`/api/health`](https://krikbuzz-pulse-api.onrender.com/api/health)  
+> *No login or model key required to watch live, turn on EN/HI voice commentary, or run the **Miss an over** two-screen chase demo.*
 
 </div>
 
@@ -167,7 +168,22 @@ User Question
 
 ---
 
-## Verified Test Results (Docker Local — `api-1` + `api-2` + Redis + Postgres)
+## Verified Test Results
+
+### Public Production (`Render` + `Neon` + `Upstash Redis` + `Cloudflare Workers`)
+
+```text
+# 50-Client WS Load & 10-Client Reconnect Replay on Live Link (2026-12-25)
+Run: 2026-12-25T14:15:34.886Z | rev=2151ae0 | target=https://krikbuzz-pulse-api.onrender.com
+Connected: 50/50. Listening for 10 seconds...
+Instances serving sockets: api-1
+Observed 3 unique live balls; 3 delivered to ALL 50 clients.
+Worst-case fan-out spread across all clients: 143.2 ms (SLA: < 1000 ms)
+Reconnect replay (10 clients from seq #317): totalReplayed=20 | minPerClient=2 | gaps=0 | duplicates=0
+# Note: emission-to-receipt raw clock delta requires NTP-synced client/server clocks.
+```
+
+### Docker Local (`api-1` + `api-2` + Redis + Postgres)
 
 ```text
 # 50-Client WS Load & 10-Client Reconnect Replay on follower api-2 (npm run loadtest)
@@ -200,7 +216,7 @@ TP_SEQ=4238 -> ASK={"toolsUsed":["get_turning_point"],"citations":[4238],"ground
 
 **Miss an over.** Choose **Open scripted chase** in the match centre. Open **Open live observer** in a second tab or send that link to a phone that can reach the same server. On the first screen, choose **Miss an over**. The observer follows seven deliveries live while the first screen pauses its WebSocket. On reconnect, compare 23 needed off 12 with 15 off six, then choose **View wicket #7** to focus the decisive delivery. **Run again** opens a fresh room. The regular demo continues independently. The scripted chase works as a guest with the deterministic commentary fallback.
 
-1. Open the match centre at http://localhost:5173 after running `docker compose up --build`. Select a recent delivery or a win probability (heuristic estimate) marker to focus its commentary.
+1. Open the live match centre at **https://krikbuzz-pulse.wadhwagungun09.workers.dev** (or `http://localhost:5173` after `docker compose up --build`). Select a recent delivery or a win probability (heuristic estimate) marker to focus its commentary.
 2. Press **E** to open Engine Room. Compare **DB Transaction Time** (full `prisma.$transaction` commit), **Emission → Receipt**, and **Fan-Out Spread** alongside the active client count and environment. Click **Open follower (api-2) ↗** to open a second tab routed through nginx to `api-2` (`?node=api-2`) and confirm both tabs show the same `seq` while served by different instances (`api-1` vs `api-2`). Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates.
 3. Ask “Who is the top scorer?” and open a cited ball. Ask for the weather to see a refusal. The server builds verified sentences from stored deliveries. Gemini can select complete sentences. A failed numeric, entity or text check returns the computed answer.
 4. Sign in as a fan. Pick an over bucket, watch the six legal-ball markers and check the leaderboard after settlement. A wide locks an over but does not consume a legal ball.
