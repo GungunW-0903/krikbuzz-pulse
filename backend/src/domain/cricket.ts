@@ -92,6 +92,8 @@ export function computeWinProbabilityTeamA(params: {
   }
 
   if (status === 'completed' && innings === 2 && target !== null) {
+    // The two-team momentum scale uses its midpoint for a tied result.
+    if (runs === target - 1) return 50;
     battingWinProb = runs >= target ? 99 : 1;
   }
 
@@ -307,6 +309,10 @@ export function generateDelivery(
   return make(6, 0, null, false, null, '6');
 }
 
+export function isBowlerWicket(ball: Pick<BallEvent, 'isWicket' | 'wicketKind'>): boolean {
+  return ball.isWicket && ball.wicketKind !== 'run out';
+}
+
 export function buildInningsCard(
   innings: number,
   battingTeam: string,
@@ -368,7 +374,7 @@ export function buildInningsCard(
     bowler.runs += ball.totalRuns;
     if (ball.isLegal) bowler.legalBalls += 1;
     if (ball.isLegal && ball.totalRuns === 0 && !ball.isWicket) bowler.dots += 1;
-    if (ball.isWicket && ball.wicketKind !== 'run out') bowler.wickets += 1;
+    if (isBowlerWicket(ball)) bowler.wickets += 1;
     bowler.oversDisplay = formatOvers(bowler.legalBalls);
     bowler.economy = bowler.legalBalls > 0 ? Number(((bowler.runs * 6) / bowler.legalBalls).toFixed(2)) : 0;
 
@@ -551,7 +557,7 @@ export function buildMatchScoreboard(
       legalBalls: b.legalBalls,
       oversLimit: match.oversLimit,
       target: b.innings === 2 ? match.target : null,
-      status: 'live',
+      status: b.seq === match.lastSeq ? match.status : 'live',
     });
 
     // Only measure swing against the previous ball in the SAME innings (avoids fake innings-break jump!)

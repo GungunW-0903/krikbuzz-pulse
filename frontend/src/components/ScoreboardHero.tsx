@@ -218,28 +218,29 @@ export function ScoreboardHero({
             </button>
           )}
         </div>
-        <div className="probability">
-          <span className="caption">Win probability</span>
-          <div className="flex flex-1 items-center gap-3 text-xs font-semibold">
-          <span className="shrink-0 text-blue-300 font-mono-num">
-            {scoreboard.teamAShort} <strong>{probA}%</strong>
-          </span>
-          <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
-            <div
-              className="h-full bg-gradient-to-r from-blue-600 to-sky-400 transition-all duration-500 ease-out"
-              style={{ width: `${probA}%` }}
-            />
-            <div
-              className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500 ease-out"
-              style={{ width: `${probB}%` }}
-            />
+        {scoreboard.status !== 'completed' && (
+          <div className="probability">
+            <span className="caption">Win probability</span>
+            <div className="flex flex-1 items-center gap-3 text-xs font-semibold">
+              <span className="shrink-0 text-blue-300 font-mono-num">
+                {scoreboard.teamAShort} <strong>{probA}%</strong>
+              </span>
+              <div className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
+                <div
+                  className="h-full bg-gradient-to-r from-blue-600 to-sky-400 transition-all duration-500 ease-out"
+                  style={{ width: `${probA}%` }}
+                />
+                <div
+                  className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-500 ease-out"
+                  style={{ width: `${probB}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-amber-300 font-mono-num">
+                <strong>{probB}%</strong> {scoreboard.teamBShort}
+              </span>
+            </div>
           </div>
-          <span className="shrink-0 text-amber-300 font-mono-num">
-            <strong>{probB}%</strong> {scoreboard.teamBShort}
-          </span>
-        </div>
-      </div>
-
+        )}
       </div>
 
       {/* Admin-Only Live Match Director Strip */}

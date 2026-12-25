@@ -46,6 +46,24 @@ function makeBall(overrides: Partial<BallEvent>): BallEvent {
 }
 
 describe('cricket domain rules (M2)', () => {
+  it('keeps the final scoreboard and momentum chart neutral on a completed tie', () => {
+    const balls = Array.from({ length: 6 }, (_, i) => makeBall({
+      seq: i + 1, innings: 2, battingTeam: 'Australia', bowlingTeam: 'India',
+      striker: 'Travis Head', nonStriker: 'Mitchell Marsh', bowler: 'Jasprit Bumrah',
+      legalBalls: i + 1, ballInOver: i + 1, oversDisplay: formatOvers(i + 1),
+      runsOffBat: 1, totalRuns: 1, inningsRuns: i + 1, label: '1',
+    }));
+    const board = buildMatchScoreboard({
+      id: 'demo', title: 'India vs Australia', shortTitle: 'IND v AUS', venue: 'Mumbai',
+      format: 'T1', oversLimit: 1, teamA: 'India', teamAShort: 'IND',
+      teamB: 'Australia', teamBShort: 'AUS', battingTeam: 'Australia', bowlingTeam: 'India',
+      currentInnings: 2, target: 7, status: 'completed', resultText: 'Match tied!',
+      lastSeq: 6, cycle: 1, cycleStartSeq: 0,
+    }, balls, []);
+    expect(board.winProbTeamA).toBe(50);
+    expect(board.momentum.at(-1)?.winProbTeamA).toBe(50);
+  });
+
   it('shows the named openers and bowler before the first delivery', () => {
     const state = deriveLiveStateForNextBall([], 'India', 'Australia', 1);
     const card = buildInningsCard(1, 'India', 'Australia', [], state.striker, state.nonStriker, state.bowler);

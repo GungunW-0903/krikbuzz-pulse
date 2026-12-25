@@ -7,7 +7,7 @@ vi.mock('../../src/ai/gemini.js', () => ({ callGemini: vi.fn() }));
 
 const balls = [{ seq: 8, striker: 'Rohit Sharma', runsOffBat: 4 }] as BallEvent[];
 const board = {
-  startedOver: 2, currentInnings: 1, oversLimit: 5,
+  status: 'live', startedOver: 2, currentInnings: 1, oversLimit: 5,
   inningsCards: [{ innings: 1, battingTeam: 'India', bowlers: [], batters: [
     { name: 'Rohit Sharma', runs: 12, balls: 6, fours: 3, sixes: 0, strikeRate: 200 },
   ] }],
@@ -15,6 +15,39 @@ const board = {
 
 describe('Grounded answers', () => {
   beforeEach(() => { vi.resetAllMocks(); });
+
+  it('only cites wickets credited to the leading bowler, including when all dismissals are run-outs', async () => {
+    const bowler = { name: 'Pat Cummins', runs: 0, wickets: 1, legalBalls: 2, oversDisplay: '0.2', economy: 0, dots: 0, isCurrent: true };
+    const card = { ...board.inningsCards[0], bowlingTeam: 'Australia', bowlers: [bowler] };
+    const deliveries = [
+      { seq: 5, innings: 1, bowler: bowler.name, isWicket: true, wicketKind: 'bowled' },
+      { seq: 6, innings: 1, bowler: bowler.name, isWicket: true, wicketKind: 'run out' },
+    ] as BallEvent[];
+    const ask = (cardWickets: number, events: BallEvent[]) => answerMatchQuestion('Who took the most wickets?', {
+      ...board, inningsCards: [{ ...card, bowlers: [{ ...bowler, wickets: cardWickets }] }],
+    }, events);
+
+    const result = await ask(1, deliveries);
+    expect(result.answer).toContain('1 wicket');
+    expect(result.citations).toEqual([5]);
+    expect((await ask(0, deliveries.slice(1))).citations).toEqual([]);
+  });
+
+  it('distinguishes the previous completed over from the current over', async () => {
+    const first = { innings: 1, over: 1, runs: 6, wickets: 0, legalBalls: 6, bucket: '6-10' as const, complete: true, labels: Array(6).fill('1') };
+    const second = { ...first, over: 2, runs: 0, legalBalls: 1, bucket: '0-5' as const, complete: false, labels: ['0'] };
+    const deliveries = Array.from({ length: 7 }, (_, i) => ({ seq: i + 1, innings: 1, over: i < 6 ? 1 : 2 })) as BallEvent[];
+    const ask = (question: string, overs = [first, second], events = deliveries) => answerMatchQuestion(question, {
+      ...board, startedOver: overs.length, inningsCards: [{ ...board.inningsCards[0], overs }],
+    }, events);
+
+    const previous = await ask('What happened in the previous over?');
+    expect(previous.answer).toContain('over 1 produced 6 runs');
+    expect(previous.citations).toEqual([1, 2, 3, 4, 5, 6]);
+    expect((await ask('What happened this over?')).citations).toEqual([7]);
+    expect((await ask('What happened last over?', [first], deliveries.slice(0, 6))).citations).toEqual(previous.citations);
+    expect((await ask('What happened last over?', [{ ...second, over: 1 }], deliveries.slice(0, 1))).refused).toBe(true);
+  });
 
   it.each(['Weather in Mumbai?', 'What happened in over 4?', 'How many runs did Kohli score?'])(
     'refuses unsupported data without contacting the model: %s', async question => {

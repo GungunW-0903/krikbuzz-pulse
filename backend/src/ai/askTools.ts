@@ -1,3 +1,4 @@
+import { isBowlerWicket } from '../domain/cricket.js';
 import type { BallEvent, MatchScoreboard } from '../domain/types.js';
 import type { EntityFact } from './numericVerifier.js';
 
@@ -90,7 +91,7 @@ export function toolTopBowlers(scoreboard: MatchScoreboard, balls: BallEvent[]):
 
   const leader = top[0];
   const wicketSeqs = balls
-    .filter((b) => b.bowler === leader.name && b.isWicket)
+    .filter((b) => b.innings === leader.innings && b.bowler === leader.name && isBowlerWicket(b))
     .slice(-4)
     .map((b) => b.seq);
 
@@ -114,7 +115,7 @@ export function toolTopBowlers(scoreboard: MatchScoreboard, balls: BallEvent[]):
     },
     entityFacts,
     globalAllowedNumbers: [1, 2, 3],
-    citations: wicketSeqs.length > 0 ? wicketSeqs : lastBallSeqs(balls, 3),
+    citations: wicketSeqs,
     fallbackAnswer: `${leader.name} (${leader.team}) leads the bowling with ${leader.wickets} wicket${leader.wickets === 1 ? '' : 's'} for ${leader.runs} runs in ${leader.oversDisplay} overs (Econ ${leader.economy}).`,
   };
 }
@@ -143,6 +144,7 @@ export function toolWickets(scoreboard: MatchScoreboard, balls: BallEvent[]): As
   }));
 
   const last = recent[recent.length - 1];
+  const dismissal = last.kind === 'run out' ? `${last.batter} was run out` : `${last.batter} (${last.kind}) dismissed by ${last.bowler}`;
   return {
     toolName: 'get_wickets',
     data: {
@@ -155,23 +157,22 @@ export function toolWickets(scoreboard: MatchScoreboard, balls: BallEvent[]): As
     })),
     globalAllowedNumbers: [wicketBalls.length, 1, 2, scoreboard.currentInnings],
     citations: wicketBalls.slice(-5).map((b) => b.seq),
-    fallbackAnswer: `${wicketBalls.length} wicket${wicketBalls.length === 1 ? '' : 's'} fallen so far. Latest: ${last.batter} (${last.kind}) dismissed by ${last.bowler} at ${last.overs} overs (score ${last.score}).`,
+    fallbackAnswer: `${wicketBalls.length} wicket${wicketBalls.length === 1 ? '' : 's'} fallen so far. Latest: ${dismissal} at ${last.overs} overs (score ${last.score}).`,
   };
 }
 
 export function toolOverBreakdown(
   scoreboard: MatchScoreboard,
   balls: BallEvent[],
-  requestedOver?: number
+  requestedOver?: number | 'previous'
 ): AskToolResult {
-  const currentCard =
-    scoreboard.inningsCards.find((c) => c.innings === scoreboard.currentInnings) ?? scoreboard.inningsCards[0];
+  const currentCard = scoreboard.inningsCards.find((c) => c.innings === scoreboard.currentInnings);
   const overs = currentCard?.overs ?? [];
 
   if (overs.length === 0) {
     return {
       toolName: 'get_over_breakdown',
-      data: { overs: [] },
+      data: { found: false, overs: [] },
       entityFacts: [],
       globalAllowedNumbers: [0],
       citations: [],
@@ -179,15 +180,22 @@ export function toolOverBreakdown(
     };
   }
 
-  const targetOver = requestedOver ? overs.find((o) => o.over === requestedOver) : overs[overs.length - 1];
+  const latest = overs[overs.length - 1];
+  let overNumber = typeof requestedOver === 'number' ? requestedOver : latest.over;
+  if (requestedOver === 'previous' && scoreboard.status === 'live' && !latest.complete) {
+    overNumber -= 1;
+  }
+  const targetOver = overs.find((over) => over.over === overNumber);
   if (!targetOver) {
     return {
       toolName: 'get_over_breakdown',
-      data: { requestedOver, availableOvers: overs.map((o) => o.over) },
+      data: { found: false, requestedOver, availableOvers: overs.map((o) => o.over) },
       entityFacts: [],
-      globalAllowedNumbers: [requestedOver ?? 0, scoreboard.currentInnings],
-      citations: lastBallSeqs(balls, 2),
-      fallbackAnswer: `Over ${requestedOver} has not been bowled yet in innings ${scoreboard.currentInnings}. Only overs 1 to ${overs.length} have recorded data.`,
+      globalAllowedNumbers: [scoreboard.currentInnings],
+      citations: [],
+      fallbackAnswer: requestedOver === 'previous'
+        ? 'No over has finished yet in this innings.'
+        : `Over ${requestedOver} has not been bowled yet in innings ${scoreboard.currentInnings}.`,
     };
   }
 

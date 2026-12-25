@@ -128,7 +128,8 @@ export async function answerMatchQuestion(
   } else if (/\b(wicket|out|dismissed|fall of wicket|who got out|fow)\b/i.test(qLower)) {
     toolResult = toolWickets(scoreboard, cycleBalls);
   } else if (requestedOver !== undefined || /\b(last over|this over|current over|over breakdown|previous over)\b/i.test(qLower)) {
-    toolResult = toolOverBreakdown(scoreboard, cycleBalls, requestedOver);
+    const previous = /\b(last|previous) over\b/i.test(qLower);
+    toolResult = toolOverBreakdown(scoreboard, cycleBalls, requestedOver ?? (previous ? 'previous' : undefined));
   } else if (/\b(partnership|stand)\b/i.test(qLower)) {
     toolResult = toolPartnerships(scoreboard, cycleBalls);
   } else if (/\b(turning point|what changed|changed the match|changed the game|shifted|momentum|biggest swing|game changer|key moment|decisive moment|crucial ball)\b/i.test(qLower)) {
