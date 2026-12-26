@@ -122,7 +122,7 @@ test('keyboard navigation opens full scorecard and Engine Room cleanly', async (
   await expect(engine).toBeVisible();
   await expect(engine.getByText('DB Transaction Time')).toBeVisible();
   await expect(engine.getByText('Emission → Receipt')).toBeVisible();
-  await expect(engine.getByText('Server Send Loop')).toBeVisible();
+  await expect(engine.getByText('Server Send Loop', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(engine).toBeHidden();
 });
