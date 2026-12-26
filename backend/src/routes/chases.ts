@@ -1,16 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { ForcedDeliveryEvent } from '../domain/cricket.js';
 import { TEAM_AUSTRALIA, TEAM_INDIA } from '../domain/teams.js';
+import { SlidingWindowLimiter } from '../domain/rateLimit.js';
 import { prisma } from '../lib/prisma.js';
 import { advanceMatchOneStep } from '../services/matchService.js';
 
 const deliveries: ForcedDeliveryEvent[] = ['wide', '4', 'dot', '1', 'dot', '2', 'W'];
 const playing = new Map<string, Promise<void>>();
+const createChaseLimiter = new SlidingWindowLimiter(20, 60_000);
+const playChaseLimiter = new SlidingWindowLimiter(30, 60_000);
 export const chasesRouter = Router();
 
-chasesRouter.post('/', async (_req, res) => {
+function checkChaseLimit(limiter: SlidingWindowLimiter, req: Request, res: Response): boolean {
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  const rl = limiter.check(key);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(Math.ceil(rl.retryAfterMs / 1000)));
+    res.status(429).json({
+      error: 'Too many scripted chase requests. Please try again shortly.',
+      retryAfterMs: rl.retryAfterMs,
+    });
+    return false;
+  }
+  return true;
+}
+
+chasesRouter.post('/', async (req, res) => {
+  if (!checkChaseLimit(createChaseLimiter, req, res)) return;
   // Short-lived practice rooms have no effect on the public fixture list.
   await prisma.match.deleteMany({
     where: { id: { startsWith: 'chase-' }, createdAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
@@ -42,6 +60,7 @@ async function playOver(id: string, since: number) {
 }
 
 chasesRouter.post('/:id/play', async (req, res) => {
+  if (!checkChaseLimit(playChaseLimiter, req, res)) return;
   const id = req.params.id;
   if (!/^chase-[0-9a-f-]{36}$/.test(id)) {
     res.status(404).json({ error: 'Unknown chase room.' });

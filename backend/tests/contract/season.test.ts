@@ -54,6 +54,10 @@ let seq = 7;
 while (seq < 501) {
   const count = Math.min(6, 501 - seq);
   const result = await simulate('dot', count);
+  if (result.scoreboard.status === 'innings_break' || result.scoreboard.status === 'completed') {
+    assert(result.scoreboard.summaries.some((s: { innings: number; highlights: string[] }) =>
+      s.innings === result.scoreboard.currentInnings && s.highlights.length === 3));
+  }
   seq += count;
   assert.equal(result.ball.seq, seq, 'Transition consumed a delivery');
 }
@@ -79,5 +83,24 @@ await new Promise<void>((resolve, reject) => {
   });
 });
 assert.deepEqual(received, rows.map(b => b.seq));
+// A sync on an already-live socket must stage the live writer during replay.
+const synced: number[] = [];
+await new Promise<void>((resolve, reject) => {
+  const ws = new WebSocket('ws://' + base.host + '/ws?matchId=demo');
+  const timeout = setTimeout(() => { ws.terminate(); reject(new Error('Live sync timeout')); }, 10000);
+  let syncing = false, ack = false;
+  ws.on('error', reject);
+  ws.on('message', raw => {
+    const frame = JSON.parse(raw.toString());
+    if (!syncing && frame.type === 'connected') {
+      syncing = true;
+      ws.send(JSON.stringify({ type: 'sync', since: 0 }));
+      void simulate('dot').catch(reject);
+    } else if (frame.type === 'ball') synced.push(frame.seq);
+    else if (frame.type === 'connected') ack = true;
+    if (ack && synced.includes(502)) { clearTimeout(timeout); ws.close(); resolve(); }
+  });
+});
+assert.deepEqual(synced, Array.from({ length: 502 }, (_, index) => index + 1));
 console.log('Passed wide lock, 10/3 settlement, cycle transitions and 501-ball REST + WS replay.');
 

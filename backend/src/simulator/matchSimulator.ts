@@ -8,8 +8,7 @@ let tickInFlight = false;
 
 
 /**
- * Always-live match simulator driving match id `"demo"` at <= 2.5s cadence
- * (strictly faster than the required 1 ball every 3 seconds).
+ * Always-live match simulator driving match id `"demo"` at the configured interval (3s by default).
  * Only ONE backend instance should run this (`ENABLE_SIMULATOR=true`).
  */
 export function startDemoSimulator(): void {

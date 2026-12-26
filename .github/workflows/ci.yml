@@ -45,7 +45,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
-      - run: npx prisma db push --skip-generate
+      - run: npm run prisma:migrate
       - name: Exercise prediction settlement, REST and reconnect across cycles
         run: |
           ENABLE_SIMULATOR=false node dist/server.js &
@@ -118,7 +118,7 @@ jobs:
           npm ci
           npx prisma generate
           npm run build
-          npx prisma db push --skip-generate
+          npm run prisma:migrate
           npm run prisma:seed
       - name: Install & build frontend PWA
         working-directory: frontend
@@ -128,7 +128,7 @@ jobs:
       - name: Install Playwright & Chromium
         working-directory: e2e
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Run desktop & mobile judging journey tests
         run: |

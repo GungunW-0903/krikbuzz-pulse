@@ -29,6 +29,7 @@ services:
   api-1:
     build: ./backend
     environment:
+      NODE_ENV: development
       PORT: 4000
       INSTANCE_ID: api-1
       DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/krikbuzz?schema=public
@@ -56,11 +57,12 @@ services:
       timeout: 3s
       retries: 15
       start_period: 15s
-    command: ["sh", "-c", "npx prisma db push --skip-generate && node dist/server.js"]
+    command: ["sh", "-c", "npm run prisma:migrate && node dist/server.js"]
 
   api-2:
     build: ./backend
     environment:
+      NODE_ENV: development
       PORT: 4001
       INSTANCE_ID: api-2
       DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/krikbuzz?schema=public

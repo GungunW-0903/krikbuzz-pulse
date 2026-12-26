@@ -41,6 +41,17 @@ export function buildFallbackCommentary(ball: Pick<
 
 let workerTimer: NodeJS.Timeout | null = null;
 let workerRunning = false;
+let nextCleanupAt = 0;
+
+async function pruneCompletedJobs() {
+  const expired = await prisma.commentaryJob.findMany({
+    where: { status: { in: ['done', 'fallback'] }, updatedAt: { lt: new Date(Date.now() - 7 * 86400000) } },
+    select: { id: true }, take: 500,
+  });
+  if (expired.length) await prisma.commentaryJob.deleteMany({
+    where: { id: { in: expired.map(job => job.id) }, status: { in: ['done', 'fallback'] } },
+  });
+}
 
 async function generateBallCommentary(ball: {
   matchId: string;
@@ -213,6 +224,10 @@ function runBatch(limit: number): void {
 export function startCommentaryWorker(intervalMs = 600): void {
   if (workerTimer) return;
   workerTimer = setInterval(() => {
+    if (Date.now() >= nextCleanupAt) {
+      nextCleanupAt = Date.now() + 10 * 60_000;
+      void pruneCompletedJobs().catch(error => logWarn('commentary-outbox', 'Cleanup will retry', { error: String(error) }));
+    }
     runBatch(5);
   }, intervalMs);
   workerTimer.unref?.();

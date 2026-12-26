@@ -15,11 +15,23 @@ export function isPushSupported(): boolean {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window;
 }
 
+export async function hasWicketPushSubscription(): Promise<boolean> {
+  if (!isPushSupported()) return false;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return Boolean(await reg?.pushManager.getSubscription());
+}
+
 export async function enableWicketPushAlerts(matchId = 'demo'): Promise<{ ok: boolean; message: string }> {
   if (!isPushSupported()) {
     return { ok: false, message: 'Push notifications are not supported in this browser.' };
   }
 
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (!registration) return { ok: false, message: 'Open the installed match centre or the production site to enable alerts.' };
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') {
+    return { ok: false, message: 'Allow notifications in your browser to receive wicket alerts.' };
+  }
   const keyInfo = await api.getVapidKey();
   if (!keyInfo.enabled || !keyInfo.publicKey) {
     return {
@@ -28,12 +40,7 @@ export async function enableWicketPushAlerts(matchId = 'demo'): Promise<{ ok: bo
     };
   }
 
-  const perm = await Notification.requestPermission();
-  if (perm !== 'granted') {
-    return { ok: false, message: 'Notification permission was denied in your browser.' };
-  }
-
-  const reg = await navigator.serviceWorker.ready;
+  const reg = registration.active ? registration : await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
     const appServerKey = urlBase64ToUint8Array(keyInfo.publicKey);
@@ -51,7 +58,8 @@ export async function disableWicketPushAlerts(): Promise<boolean> {
   if (!isPushSupported()) return false;
   const reg = await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
-  if (!sub) return false;
-  await api.unsubscribePush(sub.endpoint).catch(() => {});
-  return sub.unsubscribe();
+  if (!sub) return true;
+  const removed = await sub.unsubscribe();
+  if (removed) await api.unsubscribePush(sub.endpoint).catch(() => {});
+  return removed;
 }

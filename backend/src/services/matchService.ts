@@ -6,6 +6,7 @@ import { sendWicketPushAlerts } from '../lib/push.js';
 import { telemetry } from '../lib/telemetry.js';
 import {
   buildMatchScoreboard,
+  buildInningsCard,
   calcRunRate,
   deriveLiveStateForNextBall,
   formatOvers,
@@ -28,9 +29,9 @@ import type {
   PredictionBucket,
   PublicUser,
 } from '../domain/types.js';
-import { hashPassword } from '../lib/auth.js';
+import { hashPassword, verifyPassword } from '../lib/auth.js';
 import { nudgeCommentaryWorker } from '../ai/commentary.js';
-import { generateInningsSummary } from '../ai/inningsSummary.js';
+import { enrichInningsSummary, prepareInningsSummary } from '../ai/inningsSummary.js';
 import { broadcastMatchEvent } from '../realtime/wsHub.js';
 
 export function serializeUser(user: User): PublicUser {
@@ -130,6 +131,15 @@ export async function ensureBootstrapData(): Promise<void> {
   await ensureDemoMatchExists(env.MAX_OVERS_PER_INNINGS);
 
   const adminExists = await prisma.user.findUnique({ where: { email: env.ADMIN_EMAIL.toLowerCase() } });
+  if (adminExists && env.NODE_ENV === 'production') {
+    if (adminExists.role !== 'admin') throw new Error('Configured admin email belongs to a fan.');
+    if (!await verifyPassword(env.ADMIN_PASSWORD, adminExists.passwordHash)) {
+      await prisma.user.update({
+        where: { id: adminExists.id },
+        data: { passwordHash: await hashPassword(env.ADMIN_PASSWORD) },
+      });
+    }
+  }
   if (!adminExists) {
     await prisma.user.create({
       data: {
@@ -351,47 +361,16 @@ export async function recoverPendingPredictionSettlements(): Promise<number> {
   return totalSettled;
 }
 
-async function persistAndBroadcastSummary(matchId: string, cycle: number, innings: number): Promise<void> {
-  try {
-    const existing = await prisma.inningsSummary.findUnique({
-      where: { matchId_cycle_innings: { matchId, cycle, innings } },
-    });
-    if (existing) return;
-
-    const full = await getMatchScoreboard(matchId);
-    if (!full || full.match.cycle !== cycle) return;
-    const card = full.scoreboard.inningsCards.find((c) => c.innings === innings);
-    if (!card || card.legalBalls === 0) return;
-
-    const dto = await generateInningsSummary(card);
-    await prisma.inningsSummary.create({
-      data: {
-        matchId,
-        cycle,
-        innings,
-        battingTeam: dto.battingTeam,
-        score: dto.score,
-        overs: dto.overs,
-        headline: dto.headline,
-        highlights: dto.highlights,
-        source: dto.source,
-      },
-    });
-
-    await broadcastMatchEvent(matchId, {
-      type: 'innings_summary',
-      cycle,
-      matchId,
-      summary: dto,
-    });
-  } catch (err) {
-    logWarn('summary', 'Failed to generate/persist innings summary', {
-      matchId,
-      cycle,
-      innings,
-      error: err instanceof Error ? err.message : String(err),
+async function publishInningsSummary(matchId: string, cycle: number, prepared: ReturnType<typeof prepareInningsSummary>) {
+  const { fallback } = prepared;
+  const summary = await enrichInningsSummary(prepared);
+  if (summary.source === 'gemini') {
+    await prisma.inningsSummary.update({
+      where: { matchId_cycle_innings: { matchId, cycle, innings: fallback.innings } },
+      data: { headline: summary.headline, highlights: summary.highlights, source: summary.source },
     });
   }
+  await broadcastMatchEvent(matchId, { type: 'innings_summary', cycle, matchId, summary });
 }
 
 // The first delivery after a break advances the innings/cycle in the same commit.
@@ -471,7 +450,7 @@ export async function advanceMatchOneStep(
   // Atomic Postgres transaction: increment Match.lastSeq + insert Ball + insert CommentaryJob outbox row
   // Measure the FULL transaction duration AFTER commit (match update + ball insert + outbox + settlement + COMMIT).
   const txStart = performance.now();
-  const { ballRow, settledCount, voidedCount, overRunsForSettlement } = await prisma.$transaction(async (tx) => {
+  const { ballRow, settledCount, voidedCount, overRunsForSettlement, preparedSummary } = await prisma.$transaction(async (tx) => {
     const updatedMatch = await tx.match.update({
       // Reject a stale simulator/admin write instead of scoring the same ball twice.
       where: { id: matchId, lastSeq: match.lastSeq },
@@ -593,7 +572,19 @@ export async function advanceMatchOneStep(
       }
     }
 
-    return { ballRow: createdBall, settledCount, voidedCount, overRunsForSettlement };
+    let preparedSummary = null;
+    if (completedInnings !== null) {
+      const card = buildInningsCard(completedInnings, activeMatch.battingTeam, activeMatch.bowlingTeam,
+        [...inningsBalls, serializeBall(createdBall)], null, null, null);
+      preparedSummary = prepareInningsSummary(card);
+      const { fallback } = preparedSummary;
+      await tx.inningsSummary.create({ data: {
+        matchId, cycle: activeMatch.cycle, innings: completedInnings, battingTeam: fallback.battingTeam,
+        score: fallback.score, overs: fallback.overs, headline: fallback.headline,
+        highlights: fallback.highlights, source: fallback.source,
+      } });
+    }
+    return { ballRow: createdBall, settledCount, voidedCount, overRunsForSettlement, preparedSummary };
   }).catch(error => {
     if (error.code === 'P2025') {
       throw Object.assign(new Error('Match advanced concurrently. Retry this delivery.'), { statusCode: 409 });
@@ -614,7 +605,7 @@ export async function advanceMatchOneStep(
   const scoreboard = buildMatchScoreboard(
     { ...activeMatch, status: nextStatus, target: nextTarget, resultText, lastSeq: ballEvent.seq },
     [...activeCycleBalls, ballEvent],
-    reset ? [] : full.scoreboard.summaries
+    preparedSummary ? [...full.scoreboard.summaries, preparedSummary.fallback] : reset ? [] : full.scoreboard.summaries
   );
   if (reset) {
     await broadcastMatchEvent(matchId, {
@@ -644,8 +635,9 @@ export async function advanceMatchOneStep(
   }
 
   // Innings completion -> generate G2 3-highlight summary asynchronously
-  if (completedInnings !== null) {
-    void persistAndBroadcastSummary(matchId, activeMatch.cycle, completedInnings);
+  if (preparedSummary) {
+    void publishInningsSummary(matchId, activeMatch.cycle, preparedSummary)
+      .catch(error => logWarn('summary', 'Stored verified summary; enrichment failed', { matchId, error: String(error) }));
   }
 
   return { action: 'ball', ball: ballEvent, scoreboard };

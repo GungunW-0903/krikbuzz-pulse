@@ -14,7 +14,7 @@ flowchart LR
     API["Express REST API\n(Exact Evaluator Contract)"]
     WS["Native ws Hub\n(/ws?matchId=<id>&since=<seq>)"]
     BUF["Two-Phase Catch-Up Buffer\n(Zero-Gap, Zero-Dup Replay)"]
-    SIM["Ball Simulator\n(always-live demo, <=2.5s)"]
+    SIM["Ball Simulator\n(always-live demo, 3s interval)"]
     MOD["Rate Limit (5/10s) +\nHybrid AI Moderation (422)"]
     CMT["Async Non-Blocking\nCommentary Worker"]
     RAG["SQL Tool Engine +\nNumeric Citation Verifier"]

@@ -10,8 +10,9 @@ export function errorHandler(
   err: unknown,
   _req: Request,
   res: Response,
-  _next: NextFunction
+  next: NextFunction
 ): void {
+  if (res.headersSent || res.destroyed) return next(err);
   if (err instanceof ZodError) {
     res.status(400).json({
       error: 'Validation failed',

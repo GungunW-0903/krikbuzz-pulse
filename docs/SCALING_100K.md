@@ -9,7 +9,9 @@
 
 Measure serialized frame bytes on the deployed service. For example, a 12 KB scoreboard sent every 2.5 seconds to 100,000 clients requires roughly 480 MB/s of outbound traffic before transport overhead. The server serializes one snapshot per ball instead of asking every browser to fetch a scoreboard. At higher concurrency send compact deltas and occasional snapshots, distribute sockets across gateways, and monitor queued bytes, open file descriptors, event loop delay and end-to-end latency. A slow socket closes so it can replay from its last received sequence.
 
-The database retains every ball across cycles. The UI starts at the current cycle boundary. Before running a long public demo, budget for storage, backups and a partitioned archive that preserves the replay contract.
+Completed commentary jobs are eligible for cleanup after seven days. The worker removes at most 500 completed jobs every ten minutes per instance. Commentary remains on the ball record. Pending and in-progress jobs remain available for recovery.
+
+The database retains every ball across cycles. REST history streams a sequence-bounded snapshot in pages of 128 deliveries. Both WebSocket reconnect and explicit sync use the same page size. The UI starts at the current cycle boundary. Before running a long public demo, budget for storage, backups and a partitioned archive that preserves the replay contract.
 
 ## Ordered Failure Analysis at 100,000 Concurrent Fans
 

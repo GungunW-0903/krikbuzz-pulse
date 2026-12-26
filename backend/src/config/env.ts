@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 const DEV_JWT_DEFAULT = 'dev-only-jwt-secret-change-me-in-prod';
 
+const DEV_ADMIN_PASSWORD = 'Admin@Krikbuzz2026!';
+
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().positive().default(4000),
@@ -26,13 +28,17 @@ const envSchema = z
     SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(3000),
     MAX_OVERS_PER_INNINGS: z.coerce.number().int().min(2).max(20).default(5),
     ADMIN_EMAIL: z.string().email().default('admin@krikbuzz.live'),
-    ADMIN_PASSWORD: z.string().min(8).default('Admin@Krikbuzz2026!'),
+    ADMIN_PASSWORD: z.string().min(8).default(DEV_ADMIN_PASSWORD),
     ADMIN_NAME: z.string().default('Match Director'),
     DEMO_FAN_EMAIL: z.string().email().default('fan@krikbuzz.live'),
     DEMO_FAN_PASSWORD: z.string().min(8).default('Fan@Krikbuzz2026!'),
     DEMO_FAN_NAME: z.string().default('Rohit Fan'),
   })
   .superRefine((data, ctx) => {
+    if (data.NODE_ENV === 'production' && data.ADMIN_PASSWORD === DEV_ADMIN_PASSWORD) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['ADMIN_PASSWORD'],
+        message: 'Set a private admin password before starting production.' });
+    }
     if (data.NODE_ENV === 'production' && data.JWT_SECRET === DEV_JWT_DEFAULT) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

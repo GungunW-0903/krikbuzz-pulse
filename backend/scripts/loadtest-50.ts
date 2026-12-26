@@ -20,6 +20,36 @@ function getGitRev(): string {
   }
 }
 
+// The timestamp in a pong was sampled between our send and receive. These bounds
+// require no assumption about equal inbound/outbound network delays.
+const clockNow = () => performance.timeOrigin + performance.now();
+
+async function measureClockOffset(): Promise<{ low: number; high: number; instance: string }> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(`${WS_BASE}/ws?matchId=demo`);
+    let sent = 0, probes = 0, low = -Infinity, high = Infinity, instance = '';
+    const timeout = setTimeout(() => { socket.terminate(); reject(new Error('Clock probe timed out')); }, 15000);
+    function ping() {
+      sent = clockNow();
+      socket.send(JSON.stringify({ type: 'ping' }));
+    }
+    socket.on('message', raw => {
+      const received = clockNow();
+      const msg = JSON.parse(raw.toString());
+      if (msg.type === 'connected') { instance = msg.instanceId; ping(); }
+      if (msg.type !== 'pong') return;
+      const server = Date.parse(msg.serverTime);
+      low = Math.max(low, server - received - 1);
+      high = Math.min(high, server - sent + 1);
+      if (++probes < 4) { ping(); return; }
+      clearTimeout(timeout);
+      socket.close();
+      resolve({ low, high, instance });
+    });
+    socket.on('error', error => { clearTimeout(timeout); reject(error); });
+  });
+}
+
 interface ClientStats {
   id: number;
   connected: boolean;
@@ -35,7 +65,9 @@ async function main() {
   const clients: ClientStats[] = [];
   let measuring = false;
   let invalid = false;
-  let maxLatencyMs = 0;
+  const startClock = await measureClockOffset();
+  let maxRawLatency = -Infinity;
+  let minRawLatency = Infinity;
   const sockets: WebSocket[] = [];
 
   await Promise.all(
@@ -47,21 +79,21 @@ async function main() {
         sockets.push(ws);
 
         const done = () => resolve();
-        ws.on('open', () => {
-          stats.connected = true;
-        });
+
         ws.on('message', (raw) => {
           try {
             const msg = JSON.parse(raw.toString()) as { type: string; seq?: number; instanceId?: string; ball?: { emittedAt: string } };
             if (msg.type === 'connected') {
+              stats.connected = true;
               if (typeof msg.instanceId === 'string') instanceIds.add(msg.instanceId);
               done();
             }
             if (measuring && msg.type === 'ball' && typeof msg.seq === 'number') {
-              const latency = Date.now() - Date.parse(msg.ball?.emittedAt ?? '');
+              const latency = clockNow() - Date.parse(msg.ball?.emittedAt ?? '');
               const previous = Array.from(stats.received.keys()).at(-1);
-              if (!Number.isFinite(latency) || latency < 0 || (previous !== undefined && previous + 1 !== msg.seq)) invalid = true;
-              maxLatencyMs = Math.max(maxLatencyMs, latency);
+              if (!Number.isFinite(latency) || (previous !== undefined && previous + 1 !== msg.seq)) invalid = true;
+              maxRawLatency = Math.max(maxRawLatency, latency);
+              minRawLatency = Math.min(minRawLatency, latency);
               stats.received.set(msg.seq, performance.now());
             }
           } catch {
@@ -159,8 +191,16 @@ async function main() {
     }
   }
 
-  console.log('Worst emission-to-receipt latency (requires synchronized clocks):', maxLatencyMs, 'ms');
-  if (invalid || maxLatencyMs >= 1000 || fullDeliveryBalls !== allSeqs.size || fullDeliveryBalls < 2 || connectedCount < CLIENT_COUNT || fullDeliveryBalls === 0 || maxSpreadMs >= 1000 || replayFailed) {
+  const endClock = await measureClockOffset();
+  const low = Math.max(startClock.low, endClock.low);
+  const high = Math.min(startClock.high, endClock.high);
+  const maxLatencyMs = Math.ceil(maxRawLatency + high);
+  const clockValid = Number.isFinite(maxLatencyMs) && low <= high && minRawLatency + high >= 0
+    && instanceIds.size === 1 && instanceIds.has(startClock.instance) && instanceIds.has(endClock.instance);
+  console.log('Server minus client clock offset (ms):', Math.floor(low), 'to', Math.ceil(high));
+  if (clockValid) console.log('Worst emission-to-receipt latency, conservative upper bound:', maxLatencyMs, 'ms');
+  else console.error('Inconclusive latency: clock probes, emitting clock, or delivery timestamps are inconsistent.');
+  if (invalid || !clockValid || maxLatencyMs >= 1000 || fullDeliveryBalls !== allSeqs.size || fullDeliveryBalls < 2 || connectedCount < CLIENT_COUNT || fullDeliveryBalls === 0 || maxSpreadMs >= 1000 || replayFailed) {
     process.exitCode = 1;
     console.error('LOAD TEST FAILED SLA!');
   } else {

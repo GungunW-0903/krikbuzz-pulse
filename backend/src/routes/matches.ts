@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../middleware/authMiddleware.js';
@@ -59,8 +61,20 @@ matchesRouter.get('/:id/balls', async (req, res, next) => {
       typeof sinceRaw === 'string' && sinceRaw.trim() !== '' ? Number.parseInt(sinceRaw, 10) : 0;
     const sinceSeq = Number.isFinite(sinceParsed) && sinceParsed >= 0 ? sinceParsed : 0;
 
-    const balls = await getBallsSince(matchId, sinceSeq, undefined, match.lastSeq);
-    res.json({ balls, lastSeq: match.lastSeq });
+    const through = match.lastSeq;
+    async function* history() {
+      yield '{"balls":[';
+      let cursor = sinceSeq;
+      while (cursor < through) {
+        const batch = await getBallsSince(matchId, cursor, 128, through);
+        if (!batch.length) throw new Error('Incomplete match history');
+        yield (cursor === sinceSeq ? '' : ',') + batch.map(ball => JSON.stringify(ball)).join(',');
+        cursor = batch[batch.length - 1].seq;
+      }
+      yield `],"lastSeq":${through}}`;
+    }
+    res.type('json');
+    await pipeline(Readable.from(history()), res);
   } catch (err) {
     next(err);
   }
