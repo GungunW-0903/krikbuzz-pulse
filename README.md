@@ -55,7 +55,7 @@ flowchart LR
     API["Express 5 REST API<br/>(Exact Evaluator Contract)"]
     WS["Native ws Hub<br/>/ws?matchId=id&since=seq"]
     BUF["Two-Phase Catch-Up Buffer<br/>(Zero-Gap · Zero-Dup)"]
-    SIM["Demo Ball Simulator<br/>(2.5s · Monotonic seq)"]
+    SIM["Demo Ball Simulator<br/>(3s · Monotonic seq)"]
     MOD["Sliding Rate Limit (5/10s)<br/>+ Hybrid AI Mod (HTTP 422)"]
     CMT["Non-Blocking Async<br/>Commentary Worker"]
     RAG["SQL Tool Engine +<br/>Numeric Citation Verifier"]
@@ -144,7 +144,7 @@ User Question
 | Capability | Milestone | Status | Engineering Implementation |
 |---|---|---|---|
 | **Auth & Roles (`M1`)** | Day 1 | ✅ Live on `main` | bcryptjs + JWT Bearer; signup strictly forces `fan`; `/simulate` enforces `admin` (`401`/`403`) |
-| **Live Feed & Scorecard (`M2`)** | Day 2 | ✅ Live on `main` | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s), openers/bowler visible pre-ball |
+| **Live Feed & Scorecard (`M2`)** | Day 2 | ✅ Live on `main` | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (3s), openers/bowler visible pre-ball |
 | **Realtime WS & Replay (`M3`)** | Day 2 | ✅ Live on `main` | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, 1 MB slow-consumer guard, strict contiguous client verification (`4001` retry) |
 | **Predictions & Leaderboard (`M4`)** | Day 3 | ✅ Live on `main` | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, **in-transaction settlement + unplayed-over voiding (`Over not played`) + startup crash-recovery sweep** |
 | **Moderated Fan Chat (`M5`)** | Day 3 | ✅ Live on `main` | Sliding-window `ZSET` rate limit (`5/10s → 429`), fast filter + Gemini moderation (`HTTP 422`) |
@@ -158,7 +158,7 @@ User Question
 | **Horizontal WS Scaling (`G1`)** | Day 2 | ✅ Live on `main` | `docker-compose.yml` scales `api-1` (leader) & `api-2` (follower) via Redis Pub/Sub |
 | **AI Innings Summary (`G2`)** | Day 4 | ✅ Live on `main` | Auto-generated headline + exactly **3 highlights** on innings break |
 | **Offline PWA Scorecard** | Day 5 | ✅ Live on `main` | `vite-plugin-pwa` Service Worker + IndexedDB cache with auto-sync via `since=<lastSeq>` |
-| **Web Push Wicket Alerts** | Day 3 / 5 | ✅ Live on `main` | VAPID push subscription API + `sw-push.js` background wicket notifications *(iOS Safari requires "Add to Home Screen")* |
+| **Web Push Wicket Alerts** | Day 3 / 5 | ✅ Live on production | VAPID push subscription API + `sw-push.js` background wicket notifications *(iOS Safari requires "Add to Home Screen")* |
 | **Voice "Ask the Match"** | Day 5 | ✅ Live on `main` | Web Speech API mic input (`en-IN`) + optional spoken reply toggle |
 | **`While You Were Away` Recap** | Day 4 | ✅ Live on `main` | Constant-memory reconnect recap showing missed deliveries, runs, wickets & jump link to key highlight |
 | **Turning-Point Citation Journey** | Day 4 | ✅ Live on `main` | `"What changed the match?"` cites exact `turningPoint.seq`, with Ask history preserved across mobile tab switches |
@@ -170,10 +170,12 @@ User Question
 
 ## Verified Test Results
 
+On December 26, 2026, the public API served all three measured live deliveries to all 50 viewers during a ten-second sample. The widest arrival spread was **231 ms**. The conservative upper bound for emission to receipt was **726 ms**. Ten reconnecting viewers each received at least two deliveries with zero gaps and zero duplicates. The load tester bracketed the server clock with WebSocket ping/pong probes before and after the sample. The public test used one server, `api-1`.
+
 ### Public Production (`Render` + `Neon` + `Upstash Redis` + `Cloudflare Workers`)
 
 ```text
-# 50-Client WS Load & 10-Client Reconnect Replay on Live Link (2026-12-25)
+# Earlier run: 50-Client WS Load & 10-Client Reconnect Replay on Live Link (2026-12-25)
 Run: 2026-12-25T14:15:34.886Z | rev=2151ae0 | target=https://krikbuzz-pulse-api.onrender.com
 Connected: 50/50. Listening for 10 seconds...
 Instances serving sockets: api-1
@@ -217,12 +219,12 @@ TP_SEQ=4238 -> ASK={"toolsUsed":["get_turning_point"],"citations":[4238],"ground
 **Miss an over.** Choose **Open scripted chase** in the match centre. Open **Open live observer** in a second tab or send that link to a phone that can reach the same server. On the first screen, choose **Miss an over**. The observer follows seven deliveries live while the first screen pauses its WebSocket. On reconnect, compare 23 needed off 12 with 15 off six, then choose **View wicket #7** to focus the decisive delivery. **Run again** opens a fresh room. The regular demo continues independently. The scripted chase works as a guest with the deterministic commentary fallback.
 
 1. Open the live match centre at **https://krikbuzz-pulse.wadhwagungun09.workers.dev** (or `http://localhost:5173` after `docker compose up --build`). Select a recent delivery or a win probability (heuristic estimate) marker to focus its commentary.
-2. Press **E** to open Engine Room. Compare **DB Transaction Time** (full `prisma.$transaction` commit), **Emission → Receipt**, and **Fan-Out Spread** alongside the active client count and environment. Click **Open follower (api-2) ↗** to open a second tab routed through nginx to `api-2` (`?node=api-2`) and confirm both tabs show the same `seq` while served by different instances (`api-1` vs `api-2`). Run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates.
+2. Press **E** to open Engine Room. Compare **DB Transaction Time** (full `prisma.$transaction` commit), **Emission → Receipt**, and **Server Send Loop** alongside the active client count and environment. In the **local Docker Compose demo**, click **Open follower (api-2) ↗** to open a second tab routed through nginx to `api-2` (`?node=api-2`) and confirm both tabs show the same `seq` while served by different instances (`api-1` vs `api-2`). On either deployment, run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates.
 3. Ask “Who is the top scorer?” and open a cited ball. Ask for the weather to see a refusal. The server builds verified sentences from stored deliveries. Gemini can select complete sentences. A failed numeric, entity or text check returns the computed answer.
 4. Sign in as a fan. Pick an over bucket, watch the six legal-ball markers and check the leaderboard after settlement. A wide locks an over but does not consume a legal ball.
 5. Reload offline after the PWA has installed, then reconnect. Test the deployed URL with the load command below. The [scaling notes](docs/SCALING_100K.md) cover the 100,000-fan question.
 
-**Deployment checks** — Set a private JWT secret and admin password before first boot. Use HTTPS/WSS and configure the frontend origin. Set `GEMINI_API_KEY` for model-backed commentary, moderation, answers and highlights. Without it, the server uses deterministic fallbacks. Supply VAPID keys to both API instances for wicket alerts (on **iOS Safari**, users must first tap **Share → Add to Home Screen** before Web Push notifications can subscribe). Voice availability depends on the device and browser.
+**Deployment checks** — Set a private JWT secret and admin password before first boot. Use HTTPS/WSS and configure the frontend origin. Set `GEMINI_API_KEY` for model-backed commentary, moderation, answers and highlights. Without it, the server uses deterministic fallbacks. Generate one persistent key pair with `npm run vapid:generate` in `backend/`. Store `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in Render’s service environment, deploy, and confirm `/api/push/vapid-public-key` returns `enabled: true`. Use the same pair on both API instances for wicket alerts (on **iOS Safari**, users must first tap **Share → Add to Home Screen** before Web Push notifications can subscribe). Voice availability depends on the device and browser.
 
 ## Repository Structure
 
@@ -241,7 +243,7 @@ krikbuzz-pulse/
 │   │   ├── domain/                # Pure unit-tested rules: cricket, predictions, rateLimit
 │   │   ├── realtime/              # catchupBuffer.ts + wsHub.ts
 │   │   ├── ai/                    # gemini, commentary, moderation, askTools, numericVerifier, ask, inningsSummary
-│   │   ├── simulator/             # Always-live 'demo' ball simulator (<= 2.5s cadence)
+│   │   ├── simulator/             # Always-live 'demo' ball simulator (3s configured interval)
 │   │   ├── routes/                # Exact contract endpoints + push + telemetry
 │   │   └── lib/                   # prisma, redis dual-mode bridge, auth, push, telemetry
 │   ├── scripts/loadtest-50.ts     # 50 concurrent WS clients <1000ms verifier
@@ -305,7 +307,7 @@ npm run dev
 
 The CI workflow runs `npm run test:season` in the backend on a fresh loopback test database with the simulator stopped. It verifies a wide opening the over, duplicate picks, 10/3 settlement and 501 consecutive deliveries through both REST and WebSocket replay. Use a disposable database for this test.
 
-For the live load test, set `TARGET_URL` to the deployment origin and use a clock synchronized with the server. The script checks every observed sequence at all 50 clients and reports both emission-to-receipt time and fan-out spread. Run the contract test against a test deployment because it creates users, sends chat and simulates a delivery.
+For the live load test, set `TARGET_URL` to the deployment origin. The tester bounds clock offset using timed server replies. When testing a follower, the publisher and follower must share a synchronized clock. The script checks every observed sequence at all 50 clients and reports both emission-to-receipt time and fan-out spread. Run the contract test against a test deployment because it creates users, sends chat and simulates a delivery.
 
 ```bash
 cd backend
@@ -337,10 +339,10 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
 2. **Redis (optional, enables `G1`):** Upstash free tier → `REDIS_URL`
 3. **LLM:** Google AI Studio free tier → `GEMINI_API_KEY`
 4. **Backend:** Render or Koyeb Web Service
-   - Root: `backend/` · Build: `npm install && npm run build`
-   - Start: `npx prisma db push && npm run prisma:seed && npm start`
+   - Root: `backend/` · Build: `npm ci --include=dev && npm run build`
+   - Start: `npm run prisma:migrate && npm start`. Startup creates the demo accounts and applies the configured production admin password. The migration command also recognizes a matching legacy schema created by `db push`. It stops on schema drift.
    - Keep alive with a free **UptimeRobot** monitor pinging `/api/health` every 5 minutes
-5. **Frontend:** **Cloudflare Pages** (free, unlimited bandwidth, fast in India) or **Netlify** static SPA — or serve directly behind **Caddy** on a single **Azure for Students** VM for zero-sleep single-origin HTTPS/WSS!
+5. **Frontend:** **Cloudflare Workers static assets** (current deployment), Cloudflare Pages, or a Netlify static SPA — or serve directly behind **Caddy** on a single **Azure for Students** VM for zero-sleep single-origin HTTPS/WSS!
    - Root: `frontend/` · Build: `npm run build` · Output: `dist`
    - Env: `VITE_API_URL=https://<backend>`, `VITE_WS_URL=wss://<backend>`
 

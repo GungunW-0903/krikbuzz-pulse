@@ -214,7 +214,7 @@ export function EngineRoomDrawer({
                 </div>
 
                 <div className="glass-panel-subtle rounded-xl p-3">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">Fan-Out Spread</div>
+                  <div className="text-[10px] font-bold uppercase text-slate-400">Server Send Loop</div>
                   <div className="mt-1 font-mono-num text-lg font-extrabold text-white">
                     {telemetry.fanoutMs.p95}ms <span className="text-[10px] text-slate-400">p95</span>
                   </div>

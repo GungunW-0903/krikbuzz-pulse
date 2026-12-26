@@ -21,10 +21,10 @@ import { WifiOff } from 'lucide-react';
 import { addRecoveredBall, type ReplayRecap } from './lib/replayRecap';
 import { ReplayRecapCard } from './components/ReplayRecapCard';
 import { MatchIcon } from './components/MatchIcon';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from './lib/api';
 import { loadOfflineSnapshot, saveOfflineSnapshot } from './lib/offlineStore';
-import { disableWicketPushAlerts, enableWicketPushAlerts } from './lib/pushClient';
+import { disableWicketPushAlerts, enableWicketPushAlerts, hasWicketPushSubscription } from './lib/pushClient';
 import { PulseWsClient, type WsConnectionState } from './lib/wsClient';
 import type {
   BallEvent,
@@ -37,12 +37,13 @@ import type {
   PublicUser,
 } from './types';
 import { AskPanel, type AskEntry } from './components/AskPanel';
-import { AuthModal } from './components/AuthModal';
+
 import { BallFeed } from './components/BallFeed';
 import { BroadcastHeader } from './components/BroadcastHeader';
 import { ChartsPanel } from './components/ChartsPanel';
 import { ChatPanel } from './components/ChatPanel';
-import { EngineRoomDrawer } from './components/EngineRoomDrawer';
+const EngineRoomDrawer = lazy(() => import('./components/EngineRoomDrawer').then(m => ({ default: m.EngineRoomDrawer })));
+const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
 import { InningsSummaryBanner } from './components/InningsSummaryBanner';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { ScoreboardHero } from './components/ScoreboardHero';
@@ -106,7 +107,15 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [simBusy, setSimBusy] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
+  const [pushBusy, setPushBusy] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void hasWicketPushSubscription()
+      .then(enabled => { if (active) setPushEnabled(enabled); })
+      .catch(() => {})
+      .finally(() => { if (active) setPushBusy(false); });
+    return () => { active = false; };
+  }, []);
   const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => loadVoiceLang());
   const voiceLangRef = useRef<VoiceLang>(voiceLang);
   voiceLangRef.current = voiceLang;
@@ -689,7 +698,7 @@ export function App() {
     setPushBusy(true);
     try {
       if (pushEnabled) {
-        await disableWicketPushAlerts();
+        if (!await disableWicketPushAlerts()) throw new Error('Subscription still active');
         setPushEnabled(false);
         showToast('Wicket push alerts disabled.');
       } else {
@@ -991,31 +1000,33 @@ export function App() {
         })}
       </nav>}
 
-      <EngineRoomDrawer
-        open={engineOpen}
-        matchId={MATCH_ID}
-        instanceId={instanceId}
-        lastE2eMs={lastE2eMs}
-        onClose={() => setEngineOpen(false)}
-        chaosRunning={chaosRunning}
-        chaosCountdown={chaosCountdown}
-        chaosReport={chaosReport}
-        onRunChaosReplay={handleRunChaosReplay}
-        onViewRecap={recovery && !offlineBanner && recovery.last.seq === chaosReport?.reconnectedAtSeq ? () => {
-          setEngineOpen(false);
-          requestAnimationFrame(() => document.getElementById('replay-recap')?.focus());
-        } : undefined}
-      />
+      <Suspense fallback={null}>
+        {engineOpen && <EngineRoomDrawer
+          open={engineOpen}
+          matchId={MATCH_ID}
+          instanceId={instanceId}
+          lastE2eMs={lastE2eMs}
+          onClose={() => setEngineOpen(false)}
+          chaosRunning={chaosRunning}
+          chaosCountdown={chaosCountdown}
+          chaosReport={chaosReport}
+          onRunChaosReplay={handleRunChaosReplay}
+          onViewRecap={recovery && !offlineBanner && recovery.last.seq === chaosReport?.reconnectedAtSeq ? () => {
+            setEngineOpen(false);
+            requestAnimationFrame(() => document.getElementById('replay-recap')?.focus());
+          } : undefined}
+        />}
 
-      <AuthModal
-        open={authOpen}
-        fixture={scoreboard ? `${scoreboard.teamAShort} / ${scoreboard.teamBShort}` : undefined}
-        onClose={() => setAuthOpen(false)}
-        onAuthenticated={(u) => {
-          setUser(u);
-          showToast(`Welcome to Krikbuzz Pulse, ${u.name}!`);
-        }}
-      />
+        {authOpen && <AuthModal
+          open={authOpen}
+          fixture={scoreboard ? `${scoreboard.teamAShort} / ${scoreboard.teamBShort}` : undefined}
+          onClose={() => setAuthOpen(false)}
+          onAuthenticated={(u) => {
+            setUser(u);
+            showToast(`Welcome to Krikbuzz Pulse, ${u.name}!`);
+          }}
+        />}
+      </Suspense>
     </div>
   );
 }

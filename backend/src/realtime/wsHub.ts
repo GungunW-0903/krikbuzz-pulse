@@ -118,19 +118,13 @@ export function initWsHub(server: HttpServer): WebSocketServer {
         const msg = JSON.parse(raw.toString()) as { type?: string; since?: number };
         if (msg.type === 'ping') {
           safeSend(ws, JSON.stringify({ type: 'pong', serverTime: new Date().toISOString() }));
-        } else if (msg.type === 'sync' && typeof msg.since === 'number' && msg.since >= 0) {
-          const missed = await getBallsSince(matchId, Math.floor(msg.since));
-          for (const ball of missed) {
-            safeSend(
-              ws,
-              JSON.stringify({
-                type: 'ball',
-                seq: ball.seq,
-                ball,
-                replayed: true,
-              } satisfies ServerWsMessage)
-            );
+        } else if (msg.type === 'sync' && typeof msg.since === 'number' && Number.isSafeInteger(msg.since) && msg.since >= 0) {
+          if (replaying) {
+            ws.close(1013, 'Sync already in progress; reconnect with since');
+            return;
           }
+          entry.buffer = new CatchUpBuffer(msg.since, serialized => safeSend(ws, serialized));
+          await replay(true);
         }
       } catch {
         // Ignore malformed client frames without crashing the socket
@@ -146,51 +140,58 @@ export function initWsHub(server: HttpServer): WebSocketServer {
     ws.on('close', cleanup);
     ws.on('error', cleanup);
 
-    // 2. Fetch missed balls from Postgres (strictly `seq > sinceSeq`)
-    try {
-      const catchupStart = performance.now();
-      let replayedCount = 0;
+    let replaying = false;
+    async function replay(readHistory: boolean) {
+      replaying = true;
+      const buffer = entry.buffer;
+      try {
+        const catchupStart = performance.now();
+        let replayedCount = 0;
 
-      if (isReconnect) {
-        // Freeze the high-water mark after subscribing. Bound DB and socket memory
-        // for a phone that has been offline through many complete match cycles.
-        const through = await getMatchLastSeq(matchId);
-        while (buffer.lastSeq < through && ws.readyState === WebSocket.OPEN) {
-          const batch = await getBallsSince(matchId, buffer.lastSeq, 128, through);
-          if (!batch.length || batch.some((ball, i) => ball.seq !== buffer.lastSeq + i + 1)) throw new Error('Replay gap');
-          replayedCount += buffer.replayFromDb(batch.map(ball => ({ type: 'ball', seq: ball.seq, ball })));
-          if (ws.bufferedAmount > MAX_BUFFERED_BYTES / 2) {
-            await new Promise<void>((resolve, reject) => ws.ping(undefined, undefined, err => err ? reject(err) : resolve()));
+        if (readHistory) {
+          // Freeze the high-water mark after subscribing. Bound DB and socket memory
+          // for a phone that has been offline through many complete match cycles.
+          const through = await getMatchLastSeq(matchId);
+          while (buffer.lastSeq < through && ws.readyState === WebSocket.OPEN) {
+            const batch = await getBallsSince(matchId, buffer.lastSeq, 128, through);
+            if (!batch.length || batch.some((ball, i) => ball.seq !== buffer.lastSeq + i + 1)) throw new Error('Replay gap');
+            replayedCount += buffer.replayFromDb(batch.map(ball => ({ type: 'ball', seq: ball.seq, ball })));
+            if (ws.bufferedAmount > MAX_BUFFERED_BYTES / 2) {
+              await new Promise<void>((resolve, reject) => ws.ping(undefined, undefined, err => err ? reject(err) : resolve()));
+            }
           }
+          const catchupMs = performance.now() - catchupStart;
+          telemetry.catchupLatency.record(catchupMs);
+          telemetry.replaysServed += 1;
+          telemetry.totalReplayedBalls += replayedCount;
         }
-        const catchupMs = performance.now() - catchupStart;
-        telemetry.catchupLatency.record(catchupMs);
-        telemetry.replaysServed += 1;
-        telemetry.totalReplayedBalls += replayedCount;
+
+        // 3. Drain staging buffer (deduplicating overlap) & flip atomically to LIVE
+        const dbLastSeq = readHistory ? buffer.lastSeq : await getMatchLastSeq(matchId);
+        const drained = buffer.flushToLive();
+        const effectiveLastSeq = Math.max(dbLastSeq, buffer.lastSeq);
+
+        const ack: ServerWsMessage = {
+          type: 'connected',
+          matchId,
+          instanceId: env.INSTANCE_ID,
+          replayedCount: replayedCount + drained,
+          lastSeq: effectiveLastSeq,
+          serverTime: new Date().toISOString(),
+        };
+        safeSend(ws, JSON.stringify(ack));
+      } catch (err) {
+        logWarn('ws', 'Catch-up replay failed; requesting reconnect', {
+          matchId,
+          sinceSeq: buffer.sinceSeq,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        ws.close(1011, 'Replay interrupted');
+      } finally {
+        replaying = false;
       }
-
-      // 3. Drain staging buffer (deduplicating overlap) & flip atomically to LIVE
-      const drained = buffer.flushToLive();
-      const dbLastSeq = isReconnect ? buffer.lastSeq : await getMatchLastSeq(matchId);
-      const effectiveLastSeq = Math.max(dbLastSeq, buffer.lastSeq);
-
-      const ack: ServerWsMessage = {
-        type: 'connected',
-        matchId,
-        instanceId: env.INSTANCE_ID,
-        replayedCount: replayedCount + drained,
-        lastSeq: effectiveLastSeq,
-        serverTime: new Date().toISOString(),
-      };
-      safeSend(ws, JSON.stringify(ack));
-    } catch (err) {
-      logWarn('ws', 'Catch-up replay failed; requesting reconnect', {
-        matchId,
-        sinceSeq,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      ws.close(1011, 'Replay interrupted');
     }
+    await replay(isReconnect);
   });
 
   // Periodic WebSocket heartbeat to evict dead sockets quickly

@@ -10,7 +10,7 @@
     "start": "node dist/server.js",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
-    "prisma:migrate": "prisma migrate deploy",
+    "prisma:migrate": "node scripts/deploy-schema.mjs",
     "prisma:seed": "tsx prisma/seed.ts",
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",

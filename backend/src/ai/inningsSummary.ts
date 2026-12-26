@@ -8,7 +8,7 @@ import { verifyNumericCitations, type EntityFact } from './numericVerifier.js';
  * Enforces the same strict entity-bound numeric check and exact-fact guard as Ask so Gemini
  * can never invent stats OR assign a real number to the wrong player.
  */
-export async function generateInningsSummary(card: InningsCard): Promise<InningsSummaryDTO> {
+export function prepareInningsSummary(card: InningsCard) {
   const activeBatters = card.batters.filter((b) => b.balls > 0 || b.runs > 0);
   const activeBowlers = card.bowlers.filter((bw) => bw.legalBalls > 0 || bw.runs > 0);
   const topBatter = [...activeBatters].sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
@@ -66,6 +66,21 @@ export async function generateInningsSummary(card: InningsCard): Promise<Innings
     })),
   ];
 
+  const fallback: InningsSummaryDTO = {
+    innings: card.innings, battingTeam: card.battingTeam,
+    score: `${card.runs}/${card.wickets}`, overs: card.oversDisplay,
+    headline: fallbackHeadline, highlights: fallbackHighlights,
+    source: 'fallback', createdAt: new Date().toISOString(),
+  };
+  return { fallback, factData, entityFacts };
+}
+
+export async function generateInningsSummary(card: InningsCard): Promise<InningsSummaryDTO> {
+  return enrichInningsSummary(prepareInningsSummary(card));
+}
+
+export async function enrichInningsSummary({ fallback, factData, entityFacts }: ReturnType<typeof prepareInningsSummary>): Promise<InningsSummaryDTO> {
+  const { headline: fallbackHeadline, highlights: fallbackHighlights } = fallback;
   const raw = await callGemini({
     systemInstruction:
       'Return strictly JSON: {"headline": string, "highlights": [string, string, string]}. Copy the provided verified headline and all 3 verified highlights verbatim without adding, editing, or swapping any number or player.',
@@ -93,7 +108,7 @@ export async function generateInningsSummary(card: InningsCard): Promise<Innings
             draft,
             toolData: factData,
             entityFacts,
-            globalAllowedNumbers: [card.innings],
+            globalAllowedNumbers: [fallback.innings],
           })
         );
         const failed = checks.find((c) => !c.ok);
@@ -102,10 +117,7 @@ export async function generateInningsSummary(card: InningsCard): Promise<Innings
 
         if (!failed && exactHeadline && exactHighlights) {
           return {
-            innings: card.innings,
-            battingTeam: card.battingTeam,
-            score: `${card.runs}/${card.wickets}`,
-            overs: card.oversDisplay,
+            ...fallback,
             headline,
             highlights,
             source: 'gemini',
@@ -123,14 +135,5 @@ export async function generateInningsSummary(card: InningsCard): Promise<Innings
     }
   }
 
-  return {
-    innings: card.innings,
-    battingTeam: card.battingTeam,
-    score: `${card.runs}/${card.wickets}`,
-    overs: card.oversDisplay,
-    headline: fallbackHeadline,
-    highlights: fallbackHighlights,
-    source: 'fallback',
-    createdAt: new Date().toISOString(),
-  };
+  return fallback;
 }

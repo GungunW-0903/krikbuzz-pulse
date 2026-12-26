@@ -122,7 +122,7 @@ test('keyboard navigation opens full scorecard and Engine Room cleanly', async (
   await expect(engine).toBeVisible();
   await expect(engine.getByText('DB Transaction Time')).toBeVisible();
   await expect(engine.getByText('Emission → Receipt')).toBeVisible();
-  await expect(engine.getByText('Fan-Out Spread')).toBeVisible();
+  await expect(engine.getByText('Server Send Loop', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(engine).toBeHidden();
 });
@@ -132,14 +132,13 @@ test('fan submits prediction and sees outcome after over settlement', async ({ p
   const email = `e2e-fan-${Date.now()}@test.local`;
 
   await page.goto('/');
-  // Sign up via API and seed token so UI flow starts signed in
-  const signup = await request.post(`${API_BASE}/api/auth/signup`, {
-    data: { name: 'E2E Fan', email, password: 'TestPassword123' },
-  });
-  expect(signup.status()).toBe(201);
-  const { token: fanToken } = (await signup.json()) as { token: string };
-  await page.evaluate((t) => localStorage.setItem('krikbuzz_pulse_token', t), fanToken);
-  await page.reload();
+  await page.getByRole('button', { name: 'Join match' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Join the match.' });
+  await dialog.getByLabel('Display Name').fill('E2E Fan');
+  await dialog.getByLabel('Email').fill(email);
+  await dialog.getByLabel('Password', { exact: true }).fill('TestPassword123');
+  await dialog.getByRole('button', { name: 'Create fan account' }).click();
+  await expect(dialog).toBeHidden();
 
   if (isMobile) {
     await page.getByRole('button', { name: /Predict/i }).last().click();
@@ -180,4 +179,69 @@ test('fan submits prediction and sees outcome after over settlement', async ({ p
   }
 
   await expect(page.getByText(/\+10 pts|\+3 pts|\+0 pts|Over not played/i).first()).toBeVisible({ timeout: 20_000 });
+});
+
+test('offline reload restores the scorecard and reconnects', async ({ page, context }) => {
+  await page.goto('/');
+  const board = page.getByLabel('Live match scoreboard');
+  await expect(board).toBeVisible();
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  // Wait for the application's IndexedDB transaction to commit.
+  await expect.poll(() => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('krikbuzz_pulse_offline_v1');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains('snapshots')) return false;
+      return await new Promise<boolean>(resolve => {
+        const req = db.transaction('snapshots').objectStore('snapshots').get('demo');
+        req.onsuccess = () => resolve(Boolean(req.result?.scoreboard));
+      });
+    } finally { db.close(); }
+  })).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  const banner = page.getByText(/Offline mode.*saved scorecard/);
+  await expect(banner).toBeVisible();
+  await expect(board).toBeVisible();
+  await context.setOffline(false);
+  await expect(banner).toBeHidden();
+});
+
+test('fan signs in and sees accepted and moderated chat feedback', async ({ page, request }) => {
+  const email = `chat-${Date.now()}@test.local`;
+  expect((await request.post(`${API_BASE}/api/auth/signup`, { data: {
+    name: 'Chat Fan', email, password: 'TestPassword123',
+  } })).status()).toBe(201);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Join match' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await dialog.getByLabel('Email').fill(email);
+  await dialog.getByLabel('Password', { exact: true }).fill('TestPassword123');
+  await dialog.locator('form').getByRole('button', { name: 'Sign in' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: /^Chat$/i }).last().click();
+  const input = page.getByLabel('Fan chat message');
+  const message = `Well played ${Date.now()}`;
+  await input.fill(message);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByRole('log')).toContainText(message);
+  await input.fill('click here to win');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByRole('alert')).toContainText('422');
+});
+
+test('restores the alert bell from a browser subscription on reload', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(PushManager.prototype, 'getSubscription', {
+      value: async () => ({ endpoint: 'https://example.invalid/test-subscription' }),
+    });
+  });
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Disable wicket push alerts' })).toBeVisible();
 });
