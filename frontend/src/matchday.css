@@ -134,6 +134,7 @@
 .feature-nav .home-return { color: #d2ff81 }
 .feature-nav a[aria-current], .feature-nav a:hover { color: white; background: #303541 }
 .feature-heading > span { color: #c0fa47; margin-bottom: 6px }
+.feature-heading h1:focus, #home-title:focus { outline: none }
 .feature-heading p { font-size: 14px; color: #bdc5d0; margin-top: 9px }
 .feature-panel, .engine-page { width: min(100%,1000px); align-self: center }
 .engine-page { background: #101520; border: 1px solid #333747; border-radius: 16px; overflow: hidden }

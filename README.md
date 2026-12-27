@@ -42,30 +42,80 @@ A zero-gap real-time cricket match centre built with a Two-Phase Catch-Up Buffer
 
 ## Preview
 
+### Matchday Landing Page & Live Broadcast Scoreboard
+
 <table>
   <tr>
-    <td width="60%" valign="top">
-      <h3 align="center">Guest Demo — "Miss an Over"</h3>
+    <td width="50%" align="center">
+      <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev">
+        <img src="docs/media/matchday-home.png" alt="Krikbuzz Pulse Matchday landing page" />
+      </a>
+      <br />
+      <strong>Matchday Home</strong> — live fixture strip, feature filters &amp; animated delivery replay
+    </td>
+    <td width="50%" align="center">
+      <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/scoreboard">
+        <img src="docs/media/scoreboard-live.png" alt="Krikbuzz Pulse live desktop scoreboard with BATTING and BOWLING badges" />
+      </a>
+      <br />
+      <strong>Live Scoreboard</strong> — clear <code>BATTING</code> / <code>YET TO BAT</code> / <code>BOWLING</code> pills, crease card &amp; over recap
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/ask">
+        <img src="docs/media/ask-ai.png" alt="Ask the Match grounded AI answer with clickable ball citations" />
+      </a>
+      <br />
+      <strong>Ask AI (Voice &amp; Text)</strong> — <code>Verified from DB</code> badge &amp; clickable ball citations
+    </td>
+    <td width="50%" align="center">
+      <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/engine">
+        <img src="docs/media/engine-room.png" alt="Engine Room live telemetry and 8s Chaos Replay Lab" />
+      </a>
+      <br />
+      <strong>Engine Room</strong> — live telemetry, circuit status &amp; <code>8s Chaos Replay Lab</code>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/feed">
+        <img src="docs/media/ball-feed.png" alt="Ball-by-ball commentary feed with extras and free-hit tracking" />
+      </a>
+      <br />
+      <strong>Ball-by-Ball Commentary</strong> — monotonic seq ledger with grounded callouts &amp; extras
+    </td>
+    <td width="50%" align="center">
+      <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/charts">
+        <img src="docs/media/charts-analysis.png" alt="Match analysis Win Worm probability swing chart" />
+      </a>
+      <br />
+      <strong>Match Analysis</strong> — heuristic win-probability worm, overs &amp; scorecard tabs
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="60%" valign="middle">
+      <h3 align="center">Guest Demo — "Miss an Over" + Scripted Chase</h3>
       <p align="center">
-        Open a scripted chase, pause your WebSocket for six legal balls while a live observer stays connected, then reconnect to inspect the missed runs, wicket, and exact delivery behind the score.
+        <a href="https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/chase">
+          <img src="docs/media/scripted-chase.png" alt="Scripted chase Miss an over guest lab" />
+        </a>
       </p>
       <p align="center">
         <a href="https://github.com/GungunW-0903/krikbuzz-pulse/raw/main/docs/media/miss-an-over.webm">
-          <strong>▶ Watch / download demo video (WebM, 5.8 MB)</strong>
+          <strong>▶ Watch / download guest demo video (WebM, 5.8 MB)</strong>
         </a>
-      </p>
-      <p align="center"><sub>GitHub does not play <code>.webm</code> inline — link downloads or plays directly in your browser.</sub></p>
-      <br />
-      <p align="center">
-        <strong>All 8 Shareable Routes</strong><br />
-        <code>/#/scoreboard</code> · <code>/#/feed</code> · <code>/#/charts</code> · <code>/#/predict</code><br />
-        <code>/#/chat</code> · <code>/#/ask</code> · <code>/#/chase</code> · <code>/#/engine</code>
+        <br />
+        <sub>GitHub does not play <code>.webm</code> inline — link downloads or plays directly in your browser.</sub>
       </p>
     </td>
-    <td width="40%" align="center" valign="top">
-      <img src="docs/media/mobile-scorecard.png" alt="Krikbuzz Pulse mobile live scorecard PWA" width="260" />
+    <td width="40%" align="center" valign="middle">
+      <img src="docs/media/mobile-scorecard.png" alt="Krikbuzz Pulse mobile live scorecard PWA" width="240" />
       <br />
-      <sub>Mobile PWA scorecard (<code>390×844</code>)</sub>
+      <strong>Mobile PWA Scorecard</strong> (<code>390×844</code>)
     </td>
   </tr>
 </table>
