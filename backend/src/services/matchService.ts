@@ -152,6 +152,14 @@ export async function ensureBootstrapData(): Promise<void> {
   }
 
   const fanExists = await prisma.user.findUnique({ where: { email: env.DEMO_FAN_EMAIL.toLowerCase() } });
+  if (fanExists && env.NODE_ENV === 'production' && fanExists.role === 'fan') {
+    if (!await verifyPassword(env.DEMO_FAN_PASSWORD, fanExists.passwordHash)) {
+      await prisma.user.update({
+        where: { id: fanExists.id },
+        data: { passwordHash: await hashPassword(env.DEMO_FAN_PASSWORD) },
+      });
+    }
+  }
   if (!fanExists) {
     await prisma.user.create({
       data: {

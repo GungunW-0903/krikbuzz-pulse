@@ -38,7 +38,9 @@ Voice input uses the browser’s English speech recognition and requires microph
 | --- | --- |
 | Website for fans | [Open the match centre](https://krikbuzz-pulse.wadhwagungun09.workers.dev) |
 | API base for automated checks | `https://krikbuzz-pulse-api.onrender.com` · [Check the JSON health response](https://krikbuzz-pulse-api.onrender.com/api/health) |
-| Native WebSocket | `wss://krikbuzz-pulse-api.onrender.com/ws?matchId=demo&since=0` |
+| Native WebSocket (50-client tests) | `wss://krikbuzz-pulse-api.onrender.com/ws?matchId=demo&since=0` |
+
+> **Note for 50-client load tests:** Use the direct Render WebSocket URL above (`wss://krikbuzz-pulse-api.onrender.com/ws`). The `workers.dev` URL proxies `/api/*` and `/ws` cleanly for normal browsing and single-client checks, while Cloudflare Workers' free tier can throttle 50 simultaneous proxied WebSocket connections.
 
 **Measured replay.** In a ten-second local run on December 27, 2026 (revision `37fc3a8`, one API instance), all 50 viewers received all four live deliveries. The largest arrival spread was 59.2 ms. Ten returning viewers each recovered three deliveries in order with zero duplicates. The [production measurements](#verified-test-results) identify the deployment and sample separately.
 
@@ -189,14 +191,14 @@ On December 26, 2026, the public API served all three measured live deliveries t
 ### Public Production (`Render` + `Neon` + `Upstash Redis` + `Cloudflare Workers`)
 
 ```text
-# Earlier run: 50-Client WS Load & 10-Client Reconnect Replay on Live Link (2026-12-25)
-Run: 2026-12-25T14:15:34.886Z | rev=2151ae0 | target=https://krikbuzz-pulse-api.onrender.com
+# Latest run: 50-Client WS Load & 10-Client Reconnect Replay on Render (2026-12-27)
+Run: 2026-12-27T08:51:03.123Z | rev=8253d45 | target=https://krikbuzz-pulse-api.onrender.com
 Connected: 50/50. Listening for 10 seconds...
 Instances serving sockets: api-1
-Observed 3 unique live balls; 3 delivered to ALL 50 clients.
-Worst-case fan-out spread across all clients: 143.2 ms (SLA: < 1000 ms)
-Reconnect replay (10 clients from seq #317): totalReplayed=20 | minPerClient=2 | gaps=0 | duplicates=0
-# Note: emission-to-receipt raw clock delta requires NTP-synced client/server clocks.
+Observed 4 unique live balls; 4 delivered to ALL 50 clients.
+Worst-case fan-out spread across all clients: 87.5 ms (SLA: < 1000 ms)
+Reconnect replay (10 clients from seq #15107): totalReplayed=40 | minPerClient=4 | gaps=0 | duplicates=0
+Worst emission-to-receipt latency, conservative upper bound: 785 ms
 ```
 
 ### Docker Local (`api-1` + `api-2` + Redis + Postgres)
