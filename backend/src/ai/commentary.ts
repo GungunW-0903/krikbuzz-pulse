@@ -45,12 +45,17 @@ let workerRunning = false;
 let nextCleanupAt = 0;
 
 async function pruneCompletedJobs() {
+  const oneDayAgo = new Date(Date.now() - 86400000);
   const expired = await prisma.commentaryJob.findMany({
-    where: { status: { in: ['done', 'fallback'] }, updatedAt: { lt: new Date(Date.now() - 7 * 86400000) } },
+    where: { status: { in: ['done', 'fallback'] }, updatedAt: { lt: oneDayAgo } },
     select: { id: true }, take: 500,
   });
   if (expired.length) await prisma.commentaryJob.deleteMany({
     where: { id: { in: expired.map(job => job.id) }, status: { in: ['done', 'fallback'] } },
+  });
+  // Also reclaim abandoned scripted-chase rooms so they don't eat free-tier DB storage.
+  await prisma.match.deleteMany({
+    where: { id: { startsWith: 'chase-' }, createdAt: { lt: oneDayAgo } },
   });
 }
 
