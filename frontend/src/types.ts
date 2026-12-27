@@ -246,6 +246,7 @@ export interface TelemetrySnapshot {
     entitySwapCatches: number;
     circuitState: 'closed' | 'open';
     circuitOpens: number;
+    lastError?: string | null;
   };
 }
 

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { isCircuitOpen } from '../ai/gemini.js';
 import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import { getRedisMode } from '../lib/redis.js';
@@ -16,6 +17,8 @@ telemetryRouter.get('/', async (req, res, next) => {
       return;
     }
     const pendingOutbox = await prisma.commentaryJob.count({ where: { matchId, status: 'pending' } });
+    // Sync cooldown expiry so Engine Room never shows a stale OPEN state after traffic pauses.
+    isCircuitOpen();
 
     res.json(
       telemetry.snapshot({

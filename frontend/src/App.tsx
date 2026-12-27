@@ -133,9 +133,10 @@ export function App() {
   const chaosRef = useRef<{
     active: boolean;
     disconnectSeq: number;
+    prunedFloorSeq: number | null;
     reconnectStartedAt: number;
     capturedSeqs: number[];
-  }>({ active: false, disconnectSeq: 0, reconnectStartedAt: 0, capturedSeqs: [] });
+  }>({ active: false, disconnectSeq: 0, prunedFloorSeq: null, reconnectStartedAt: 0, capturedSeqs: [] });
 
   const lastSeqRef = useRef(0);
   const wsClientRef = useRef<PulseWsClient | null>(null);
@@ -356,14 +357,15 @@ export function App() {
             if (seqs[i] <= seqs[i - 1]) monotonic = false;
           }
           let gaps = 0;
-          if (serverSeq > disconnectSeq) {
-            for (let s = disconnectSeq + 1; s <= serverSeq; s += 1) {
+          const expectedStart = Math.max(disconnectSeq + 1, chaosRef.current.prunedFloorSeq ?? 0);
+          if (serverSeq >= expectedStart) {
+            for (let s = expectedStart; s <= serverSeq; s += 1) {
               if (!uniqueSet.has(s)) gaps += 1;
             }
           }
 
           setChaosReport({
-            disconnectedAtSeq: disconnectSeq,
+            disconnectedAtSeq: expectedStart - 1,
             reconnectedAtSeq: serverSeq,
             replayedSeqs: seqs,
             gaps,
@@ -373,6 +375,7 @@ export function App() {
             completedAt: new Date().toISOString(),
           });
           chaosRef.current.active = false;
+          chaosRef.current.prunedFloorSeq = null;
           chaosRef.current.reconnectStartedAt = 0;
           setChaosRunning(false);
           showToast(`Chaos Replay complete: ${seqs.length} balls recovered, gaps=${gaps}, dups=${duplicates}`);
@@ -561,6 +564,9 @@ export function App() {
       if (type === 'match_reset') {
         if (msg.reason === 'history_pruned' && typeof msg.seq === 'number') {
           firstRetainedSeq.current = msg.seq + 1;
+          if (chaosRef.current.active && chaosRef.current.reconnectStartedAt > 0) {
+            chaosRef.current.prunedFloorSeq = msg.seq + 1;
+          }
           showToast('Older deliveries have expired. Recovering available match history.');
         } else {
           showToast(`New match · Cycle #${msg.cycle}`);
@@ -653,10 +659,15 @@ export function App() {
 
   const handleRunChaosReplay = useCallback(() => {
     if (chaosRunning || !wsClientRef.current) return;
+    if (wsState !== 'live' || offlineBanner || missingOver) {
+      showToast('Wait until the live feed is connected before running Chaos Replay.');
+      return;
+    }
     const disconnectSeq = lastSeqRef.current;
     chaosRef.current = {
       active: true,
       disconnectSeq,
+      prunedFloorSeq: null,
       reconnectStartedAt: 0,
       capturedSeqs: [],
     };
@@ -678,7 +689,7 @@ export function App() {
       }
     }, 1000);
     chaosIntervalRef.current = interval;
-  }, [chaosRunning]);
+  }, [chaosRunning, wsState, offlineBanner, missingOver, showToast]);
 
   async function missScriptedOver() {
     if (!chaseRoom || observer || pauseFeed.current || wsState !== 'live') return;
@@ -896,6 +907,7 @@ export function App() {
             matchId={MATCH_ID}
             instanceId={instanceId}
             lastE2eMs={lastE2eMs}
+            wsLive={wsState === 'live' && !offlineBanner && !missingOver}
             onClose={() => setEngineOpen(false)}
             chaosRunning={chaosRunning}
             chaosCountdown={chaosCountdown}
@@ -904,7 +916,7 @@ export function App() {
             onViewRecap={recovery && !offlineBanner && recovery.last.seq === chaosReport?.reconnectedAtSeq ? () => {
               setEngineOpen(false);
               window.location.hash = '/feed';
-              requestAnimationFrame(() => document.getElementById('replay-recap')?.focus());
+              setTimeout(() => document.getElementById('replay-recap')?.focus(), 80);
             } : undefined}
           />}
         </Suspense>

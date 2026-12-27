@@ -1,4 +1,4 @@
-import { Activity, CheckCircle2, Cpu, Database, FlaskConical, RefreshCw, Shield, X, Zap } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Cpu, Database, FlaskConical, RefreshCw, Shield, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api, NODE_SWITCHER_ENABLED } from '../lib/api';
 import type { ChaosReplayReport, TelemetrySnapshot } from '../types';
@@ -9,6 +9,7 @@ interface EngineRoomDrawerProps {
   matchId: string;
   instanceId?: string;
   lastE2eMs?: number | null;
+  wsLive?: boolean;
   onClose: () => void;
   chaosRunning: boolean;
   chaosCountdown: number;
@@ -23,6 +24,7 @@ export function EngineRoomDrawer({
   matchId,
   instanceId,
   lastE2eMs,
+  wsLive = true,
   onClose,
   chaosRunning,
   chaosCountdown,
@@ -32,14 +34,16 @@ export function EngineRoomDrawer({
 }: EngineRoomDrawerProps) {
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot | null>(null);
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
 
   async function refresh() {
     setLoading(true);
     try {
       const snap = await api.getTelemetry(matchId);
       setTelemetry(snap);
+      setFetchError(false);
     } catch {
-      // ignore offline
+      setFetchError(true);
     } finally {
       setLoading(false);
     }
@@ -69,10 +73,10 @@ export function EngineRoomDrawer({
             <Activity className="h-5 w-5 text-emerald-400" />
             <div>
               <h2 className="font-display text-xl font-extrabold tracking-wide text-white uppercase">
-                Engine Room
+                {inline ? 'Live Telemetry' : 'Engine Room'}
               </h2>
               <p className="text-[10px] font-mono-num text-slate-400">
-                Live match telemetry{!inline && ' · Press Esc to close'}
+                Process telemetry · match #{telemetry?.lastSeq ?? 0}{fetchError ? ' · update failed' : ''}{!inline && ' · Press Esc to close'}
               </p>
             </div>
           </div>
@@ -108,7 +112,7 @@ export function EngineRoomDrawer({
                 </h3>
               </div>
               <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-amber-200">
-                M3 PROOF
+                LIVE PROOF
               </span>
             </div>
             <p className="text-xs leading-relaxed text-slate-300">
@@ -116,22 +120,26 @@ export function EngineRoomDrawer({
             </p>
             <button
               type="button"
-              disabled={chaosRunning}
+              disabled={chaosRunning || !wsLive}
               onClick={onRunChaosReplay}
               className="w-full flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
             >
               <Zap className="h-4 w-4" />
               {chaosRunning
                 ? `Simulated Outage — Reconnecting in ${chaosCountdown}s...`
-                : 'Run 8s Chaos Replay Test'}
+                : !wsLive
+                  ? 'Waiting for live connection...'
+                  : 'Run 8s Chaos Replay Test'}
             </button>
 
-            {chaosReport && (
-              <div className="rounded-xl border border-emerald-500/35 bg-slate-950/75 p-3 text-xs space-y-2">
-                <div className="flex items-center justify-between text-emerald-300 font-bold">
+            {chaosReport && (() => {
+              const hasIssue = chaosReport.gaps > 0 || chaosReport.duplicates > 0 || !chaosReport.monotonic;
+              return (
+              <div className={`rounded-xl border bg-slate-950/75 p-3 text-xs space-y-2 ${hasIssue ? 'border-red-500/45' : 'border-emerald-500/35'}`}>
+                <div className={`flex items-center justify-between font-bold ${hasIssue ? 'text-red-300' : 'text-emerald-300'}`}>
                   <span className="flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4" />
-                    {chaosReport.gaps || chaosReport.duplicates || !chaosReport.monotonic
+                    {hasIssue ? <AlertTriangle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+                    {hasIssue
                       ? 'Replay needs review' : chaosReport.replayedSeqs.length ? 'Ordered replay verified' : 'No missed deliveries'}
                   </span>
                   <span className="font-mono-num">{chaosReport.catchupMs.toFixed(0)} ms</span>
@@ -165,7 +173,8 @@ export function EngineRoomDrawer({
                 </div>
                 {onViewRecap && <button type="button" className="replay-jump rounded-lg py-2" onClick={onViewRecap}>View match recap</button>}
               </div>
-            )}
+              );
+            })()}
           </div>
 
           {/* Live Server Telemetry */}
@@ -197,7 +206,7 @@ export function EngineRoomDrawer({
                     {telemetry.instanceId ?? instanceId ?? 'api-1'}
                   </div>
                   <div className="font-mono-num text-[10px] uppercase text-sky-300">
-                    {telemetry.redisMode ?? 'memory'} · {telemetry.activeWsClients} WS · {telemetry.environment ?? 'unknown'}
+                    {telemetry.redisMode ?? 'memory'} · {telemetry.activeWsClients} local WS · {telemetry.environment ?? 'unknown'}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[9.5px] text-slate-400">
                     <span className="font-mono-num">seq #{telemetry.lastSeq ?? 0}</span>
@@ -223,7 +232,7 @@ export function EngineRoomDrawer({
                     p50: {telemetry.fanoutMs.p50}ms · {telemetry.activeWsClients} local WS
                   </div>
                   <div className="mt-0.5 text-[9.5px] text-slate-500">
-                    {telemetry.ballsPublished} balls pushed (server send loop)
+                    {telemetry.ballsPublished} committed here · pre-serialized fan-out
                   </div>
                 </div>
 
@@ -233,7 +242,7 @@ export function EngineRoomDrawer({
                     {lastE2eMs !== null && lastE2eMs !== undefined ? `${Math.round(lastE2eMs)}ms` : '—'}
                   </div>
                   <div className="font-mono-num text-[10px] text-slate-400">
-                    Replays: {telemetry.replaysServed} ({telemetry.totalReplayedBalls} balls)
+                    Replays: {telemetry.replaysServed} ({telemetry.totalReplayedBalls} balls · p50 {telemetry.catchupMs.p50}ms)
                   </div>
                   <div className="mt-0.5 text-[9.5px] text-slate-500">
                     Client receipt minus server emittedAt (needs synced clock)
@@ -249,13 +258,14 @@ export function EngineRoomDrawer({
                     AI Guardrail & Outbox Metrics
                   </span>
                   <span
+                    title={telemetry.ai.lastError ?? undefined}
                     className={`rounded-full px-2 py-0.5 font-mono-num text-[10px] font-bold uppercase ${
                       telemetry.ai.circuitState === 'closed'
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : 'bg-red-500/20 text-red-300'
                     }`}
                   >
-                    Circuit: {telemetry.ai.circuitState}
+                    Circuit: {telemetry.ai.circuitState}{telemetry.ai.circuitState === 'open' && telemetry.ai.lastError ? ` (${telemetry.ai.lastError})` : ''}
                   </span>
                 </div>
 
@@ -288,7 +298,9 @@ export function EngineRoomDrawer({
               </div>
             </>
           ) : (
-            <div className="text-center text-xs text-slate-500 py-8">Loading live metrics...</div>
+            <div className="text-center text-xs text-slate-400 py-8">
+              {fetchError ? 'Live telemetry is temporarily unavailable. Retrying...' : 'Loading live metrics...'}
+            </div>
           )}
         </div>
       </div>

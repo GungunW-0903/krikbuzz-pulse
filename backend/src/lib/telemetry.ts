@@ -46,6 +46,7 @@ export const telemetry = {
     entitySwapCatches: 0,
     circuitState: 'closed' as 'closed' | 'open',
     circuitOpens: 0,
+    lastError: null as string | null,
   },
   snapshot(extra?: {
     instanceId: string;

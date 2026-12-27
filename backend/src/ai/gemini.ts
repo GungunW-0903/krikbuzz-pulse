@@ -23,13 +23,20 @@ export function isCircuitOpen(): boolean {
 }
 
 function recordFailure(reason: string): void {
+  const shortReason = reason.slice(0, 60);
+  telemetry.ai.lastError = shortReason;
+  // Don't double-count circuitOpens or keep extending cooldown for concurrent in-flight failures.
+  if (Date.now() < circuitOpenUntil) {
+    telemetry.ai.circuitState = 'open';
+    return;
+  }
   consecutiveFailures += 1;
   if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
     circuitOpenUntil = Date.now() + CIRCUIT_OPEN_MS;
     telemetry.ai.circuitState = 'open';
     telemetry.ai.circuitOpens += 1;
     logWarn('gemini', `Circuit breaker OPEN for ${CIRCUIT_OPEN_MS / 1000}s`, {
-      reason,
+      reason: shortReason,
       consecutiveFailures,
     });
   }
@@ -39,6 +46,7 @@ function recordSuccess(): void {
   consecutiveFailures = 0;
   circuitOpenUntil = 0;
   telemetry.ai.circuitState = 'closed';
+  telemetry.ai.lastError = null;
 }
 
 export interface GeminiOptions {
