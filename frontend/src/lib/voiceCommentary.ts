@@ -328,6 +328,50 @@ export function buildLiveOverEndSpeechText(
   return `${ballLine} Over ${over} done, ${inningsRuns} for ${inningsWickets}.`;
 }
 
+/**
+ * Grounded innings-break announcement stating the finished score, which team
+ * bats next, which team bowls next, and the target for the chase.
+ */
+export function buildInningsBreakSpeechText(
+  ball: Pick<
+    BallEvent,
+    | 'striker'
+    | 'bowler'
+    | 'runsOffBat'
+    | 'extras'
+    | 'extraType'
+    | 'totalRuns'
+    | 'isWicket'
+    | 'wicketKind'
+    | 'dismissed'
+    | 'isSix'
+    | 'isBoundary'
+    | 'battingTeam'
+    | 'bowlingTeam'
+    | 'inningsRuns'
+    | 'inningsWickets'
+  >,
+  target: number | null,
+  lang: 'en' | 'hi',
+  romanizedHindi = false
+): string {
+  const ballLine = buildBallSpeechText(ball, lang, romanizedHindi);
+  const finishedTeam = ball.battingTeam;
+  const nextBattingTeam = ball.bowlingTeam;
+  const score = { runs: ball.inningsRuns, wickets: ball.inningsWickets };
+
+  if (lang === 'hi' && romanizedHindi) {
+    const targetPart = target !== null ? `, target ${target}` : '';
+    return `${ballLine} Innings break! ${finishedTeam} ${score.runs} par ${score.wickets}. ${nextBattingTeam} batting karegi, ${finishedTeam} bowling${targetPart}.`;
+  }
+  if (lang === 'hi') {
+    const targetPart = target !== null ? `, टारगेट ${target}` : '';
+    return `${ballLine} इनिंग्स ब्रेक! ${finishedTeam} ${score.runs} पर ${score.wickets}। ${nextBattingTeam} बैटिंग करेगी, ${finishedTeam} बॉलिंग${targetPart}।`;
+  }
+  const targetPart = target !== null ? `, target ${target}` : '';
+  return `${ballLine} Innings break! ${finishedTeam} ${score.runs} for ${score.wickets}. ${nextBattingTeam} batting next, ${finishedTeam} bowling${targetPart}.`;
+}
+
 export function getVoiceProsody(
   ball: Pick<BallEvent, 'isWicket' | 'isSix' | 'isBoundary' | 'runsOffBat'>
 ): { rate: number; pitch: number } {

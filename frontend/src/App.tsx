@@ -5,6 +5,7 @@ import { PulseBrand } from './components/PulseBrand';
 import { VoiceToggle } from './components/VoiceToggle';
 import {
   buildBallSpeechText,
+  buildInningsBreakSpeechText,
   buildLiveOverEndSpeechText,
   getSelectedVoiceLabel,
   getVoiceProsody,
@@ -509,8 +510,8 @@ export function App() {
         }
 
         // Replays refresh once at the connected acknowledgement, never per ball.
+        const snapshot = msg.scoreboard as MatchScoreboard | undefined;
         if (!replayed) {
-          const snapshot = msg.scoreboard as MatchScoreboard | undefined;
           if (snapshot?.inningsCards && snapshot.lastSeq === ball.seq) {
             setScoreboard(prev => prev && prev.lastSeq > snapshot.lastSeq ? prev : snapshot);
           } else {
@@ -530,7 +531,16 @@ export function App() {
           }
           const lang = voiceLangRef.current;
           const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
-          if (overSummaryData) {
+          if (snapshot?.status === 'innings_break') {
+            const spoken = buildInningsBreakSpeechText(ball, snapshot.target, lang, useHinglish);
+            const fallbackText = buildInningsBreakSpeechText(ball, snapshot.target, 'hi', true);
+            voiceDelayRef.current = window.setTimeout(() => {
+              voiceDelayRef.current = null;
+              if (voiceLangRef.current === lang) {
+                speakCommentary(spoken, lang, { immediate: true, rate: 1.05, pitch: 1.0, fallbackText });
+              }
+            }, 80);
+          } else if (overSummaryData) {
             const spoken = buildLiveOverEndSpeechText(ball, overSummaryData, lang, useHinglish);
             const fallbackText = buildLiveOverEndSpeechText(ball, overSummaryData, 'hi', true);
             voiceDelayRef.current = window.setTimeout(() => {

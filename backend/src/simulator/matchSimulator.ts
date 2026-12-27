@@ -7,9 +7,10 @@ let timer: NodeJS.Timeout | null = null;
 let tickInFlight = false;
 let pauseUntil = 0;
 
-// Extra pause after the 6th legal ball so the end-of-over card and spoken score recap
-// finish completely BEFORE the next over's first delivery is thrown (~5s total gap).
+// Extra pauses so over-end recaps (~5s gap) and innings breaks (~7.5s gap) finish cleanly
+// in voice before the next delivery is thrown.
 const OVER_BREAK_EXTRA_MS = 3500;
+const INNINGS_BREAK_EXTRA_MS = 6000;
 
 /**
  * Always-live match simulator driving match id `"demo"` at the configured interval (2.5s by default).
@@ -30,7 +31,9 @@ export function startDemoSimulator(): void {
     tickInFlight = true;
     try {
       const result = await advanceMatchOneStep(DEMO_MATCH_ID);
-      if (
+      if (result.scoreboard?.status === 'innings_break') {
+        pauseUntil = Date.now() + INNINGS_BREAK_EXTRA_MS;
+      } else if (
         result.ball?.isLegal &&
         result.ball.legalBalls > 0 &&
         result.ball.legalBalls % 6 === 0 &&
