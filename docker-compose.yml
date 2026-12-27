@@ -87,7 +87,10 @@ services:
     command: ["node", "dist/server.js"]
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_ENABLE_NODE_SWITCHER: "true"
     ports:
       - "5173:80"
     depends_on:
