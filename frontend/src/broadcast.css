@@ -385,3 +385,17 @@ article:focus-visible { scroll-margin-block: 80px }
 .chase-equation { display:flex; gap:12px; align-items:center; margin:8px 0 }
 .chase-equation span { display:grid; color:#b9c5cc; font-size:12px }
 .chase-equation b { color:#e1ffb4; font-size:18px }
+.free-hit { display: block; width: fit-content; margin-bottom: 5px; padding: 2px 8px; border-radius: 5px; background: #c5ff55; color: #142003 }
+.chase-actions .observer-toggle { color: #dce4ec; background: transparent; border: 1px solid #636e78 }
+.observer-qr { flex-basis: 100%; border-top: 1px solid #37414a; padding-top: 12px }
+.observer-qr svg { display: block; border-radius: 6px }
+@media (max-width: 639px) {
+  .masthead button { min-width: 40px; min-height: 42px }
+  .masthead > div > div:last-child { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end }
+  .chase-demo { padding: 10px 12px; gap: 8px 12px }
+  .chase-demo h2 { font-size: 21px }
+}
+@media (max-width: 430px) {
+  .masthead .pulse-lettering { display: none }
+  .masthead .pulse-emblem { width: 32px }
+}

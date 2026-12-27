@@ -72,10 +72,11 @@ async function requestWithResponse<T>(path: string, init?: RequestInit): Promise
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
-  let payload: Record<string, unknown> = {};
+  let payload: Record<string, unknown>;
   try {
     payload = (await res.json()) as Record<string, unknown>;
   } catch {
+    if (res.ok) throw new ApiError(res.status, 'The match service returned an unexpected response. Please retry.');
     payload = {};
   }
 

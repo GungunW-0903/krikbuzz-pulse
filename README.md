@@ -1,45 +1,34 @@
 
-<div align="center">
+# Krikbuzz Pulse
 
-# ⚡ Krikbuzz Pulse
+**Miss an over? See exactly what changed.** Krikbuzz Pulse is a simulated live cricket match centre. Step away with Australia needing 23 runs off 12 balls. When you return, see the new equation, the runs and wicket you missed, and the delivery behind the score.
 
-### Zero-Gap · Zero-Hallucination · Real-Time Cricket Match Centre
+[Open the live match centre](https://krikbuzz-pulse.wadhwagungun09.workers.dev) · [Watch the captioned guest demo](docs/media/miss-an-over.webm) · [View the mobile scorecard](docs/media/mobile-scorecard.png)
 
-*Sub-second WebSocket fan-out, guaranteed reconnect replay, SQL-grounded AI with a post-generation Numeric Citation Verifier, transactional over predictions, and an offline-capable Broadcast Control Room PWA.*
+## Try the chase as a guest
 
-[![CI Status](https://github.com/GungunW-0903/krikbuzz-pulse/actions/workflows/ci.yml/badge.svg)](https://github.com/GungunW-0903/krikbuzz-pulse/actions/workflows/ci.yml)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=070b14)
-![Node.js](https://img.shields.io/badge/Node.js-22+-339933?style=flat-square&logo=node.js&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![Redis](https://img.shields.io/badge/Redis-Pub%2FSub-DC382D?style=flat-square&logo=redis&logoColor=white)
-![Gemini](https://img.shields.io/badge/Gemini-3.5%20Flash--Lite-8E75B2?style=flat-square)
-![PWA](https://img.shields.io/badge/PWA-Offline%20First-10B981?style=flat-square)
-![License](https://img.shields.io/badge/License-MIT-0f172a?style=flat-square)
+1. Choose **Open scripted chase**. The regular match continues in its own room.
+2. Choose **Open live observer** in a second tab. Builds with **Watch on my phone** also show a QR code for the same observer. Keep that screen connected.
+3. On the first screen, choose **Miss an over**. Compare **23 off 12** with **15 off six** on reconnect, then choose **View wicket #7**. The observer and returning fan both show **8/1**.
 
-[**Architecture Deep Dive**](./ARCHITECTURE.md) · [**Exact API & WS Contract**](./docs/API_CONTRACT.md) · [**100K Scaling Playbook**](./docs/SCALING_100K.md) · [**Changelog**](./CHANGELOG.md)
+| Judging entry point | Address |
+| --- | --- |
+| Website for fans | [Open the match centre](https://krikbuzz-pulse.wadhwagungun09.workers.dev) |
+| API base for automated checks | `https://krikbuzz-pulse-api.onrender.com` · [Check the JSON health response](https://krikbuzz-pulse-api.onrender.com/api/health) |
+| Native WebSocket | `wss://krikbuzz-pulse-api.onrender.com/ws?matchId=demo&since=0` |
 
-> **Live Match Centre:** **[https://krikbuzz-pulse.wadhwagungun09.workers.dev](https://krikbuzz-pulse.wadhwagungun09.workers.dev)** · **API Health:** [`/api/health`](https://krikbuzz-pulse-api.onrender.com/api/health)  
-> *No login or model key required to watch live, turn on EN/HI voice commentary, or run the **Miss an over** two-screen chase demo.*
+**Measured replay.** In a ten-second local run on December 27, 2026 (revision `37fc3a8`, one API instance), all 50 viewers received all four live deliveries. The largest arrival spread was 59.2 ms. Ten returning viewers each recovered three deliveries in order with zero duplicates. The [production measurements](#verified-test-results) identify the deployment and sample separately.
 
-</div>
+## What the demo demonstrates
 
----
+| Fan action | What drives it |
+| --- | --- |
+| Reconnect mid-over | The server stages live deliveries while reading retained history, then sends each sequence in order. When older history has expired, recovery starts at the earliest retained delivery. |
+| Ask what changed the match and open a citation | The server computes facts from stored deliveries. Ask verifies the selected text and its numbers before showing an answer. Ball-by-ball commentary runs separately and has a deterministic fallback. |
+| Predict the next over | The first delivery locks that over. Database uniqueness prevents duplicate picks. Settlement awards 10, 3 or 0 points. |
+| Follow the same score on two servers | The Docker setup runs a simulator leader and a WebSocket follower joined by Redis. Engine Room shows which instance served the socket. |
 
-
-The main engineering risks are delivery order, over locking, and keeping model calls off the live path.
-
-| Real-World Failure Mode | Typical Submission | **Krikbuzz Pulse Engineering** |
-|---|---|---|
-| **Fan drops network mid-over (`M3`)** | Queries DB, *then* subscribes → drops concurrent balls or sends duplicates | **Two-Phase Catch-Up Buffer** (`catchupBuffer.ts`): registers live staging buffer *first*, streams `seq > S` from Postgres, drains & deduplicates overlap strictly in order |
-| **Always-live `demo` loops (`M2`)** | Resets `seq` back to `1` → breaks every client holding `since=120` | Separates **`cycle`** & **`cycleStartSeq`** from **`seq`** — sequence numbers remain **strictly monotonic forever** |
-| **Slow / rate-limited LLM (`M6a`)** | Awaits Gemini before broadcasting *(or drops commentary on crash)* | Writes **`CommentaryJob` outbox row** inside the same DB transaction as the ball; async worker pushes `{ type: "commentary", seq }` with crash recovery, **30s circuit breaker** & fallback |
-| **LLM invents / swaps stats (`M6b`)** | Feeds raw deliveries into prompt → hallucinates or swaps player stats | **4-layer guardrail**: out-of-scope refusal → read-only SQL/Prisma tools → low-temp phrasing → **Entity-Bound Numeric Citation Verifier v2** (catches invented AND swapped numbers!) |
-| **Double predictions race (`M4`)** | Checks duplicates in JS only → parallel requests insert twice | Server-side over lock (`409`) **+ Postgres `UNIQUE(matchId, cycle, userId, innings, over)`** (`P2002 → 409`) |
-| **Chat spam burst at window edge (`M5`)** | Fixed 10s window → allows 10 messages in 0.2s | **Sliding-window rate limiter** (Redis `ZSET` + memory fallback → `429`) + hybrid fast-filter & Gemini moderation (**`HTTP 422`**) |
-| **Proof of replay & latency** | *"Trust me, reconnect works"* | Live **Engine Room** drawer with **8s Chaos Replay Lab** (`gaps=0, dups=0, catchupMs`), DB Commit `p50/p95`, client E2E ms, **Match Turning Point** (`Δ Win Prob`), & verifier catches |
-
----
+[Architecture](ARCHITECTURE.md) · [API and WebSocket contract](docs/API_CONTRACT.md) · [Scaling design](docs/SCALING_100K.md) · [CI workflow](https://github.com/GungunW-0903/krikbuzz-pulse/actions/workflows/ci.yml) · [Engineering log](CHANGELOG.md)
 
 ## System Architecture
 
@@ -55,7 +44,7 @@ flowchart LR
     API["Express 5 REST API<br/>(Exact Evaluator Contract)"]
     WS["Native ws Hub<br/>/ws?matchId=id&since=seq"]
     BUF["Two-Phase Catch-Up Buffer<br/>(Zero-Gap · Zero-Dup)"]
-    SIM["Demo Ball Simulator<br/>(3s · Monotonic seq)"]
+    SIM["Demo Ball Simulator<br/>(2.5s · Monotonic seq)"]
     MOD["Sliding Rate Limit (5/10s)<br/>+ Hybrid AI Mod (HTTP 422)"]
     CMT["Non-Blocking Async<br/>Commentary Worker"]
     RAG["SQL Tool Engine +<br/>Numeric Citation Verifier"]
@@ -144,7 +133,7 @@ User Question
 | Capability | Milestone | Status | Engineering Implementation |
 |---|---|---|---|
 | **Auth & Roles (`M1`)** | Day 1 | ✅ Live on `main` | bcryptjs + JWT Bearer; signup strictly forces `fan`; `/simulate` enforces `admin` (`401`/`403`) |
-| **Live Feed & Scorecard (`M2`)** | Day 2 | ✅ Live on `main` | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (3s), openers/bowler visible pre-ball |
+| **Live Feed & Scorecard (`M2`)** | Day 2 | ✅ Live on `main` | Monotonic `seq`, exact legal-ball overs (wides/no-balls excluded), CRR/RRR, always-live `demo` (2.5s), openers/bowler visible pre-ball |
 | **Realtime WS & Replay (`M3`)** | Day 2 | ✅ Live on `main` | Native `ws` `/ws?matchId=<id>&since=<seq>`, Two-Phase Catch-Up Buffer, 1 MB slow-consumer guard, strict contiguous client verification (`4001` retry) |
 | **Predictions & Leaderboard (`M4`)** | Day 3 | ✅ Live on `main` | Over lock (`409`), DB `UNIQUE` constraint (`409`), `10` exact / `3` adjacent / `0` far, **in-transaction settlement + unplayed-over voiding (`Over not played`) + startup crash-recovery sweep** |
 | **Moderated Fan Chat (`M5`)** | Day 3 | ✅ Live on `main` | Sliding-window `ZSET` rate limit (`5/10s → 429`), fast filter + Gemini moderation (`HTTP 422`) |
@@ -243,7 +232,7 @@ krikbuzz-pulse/
 │   │   ├── domain/                # Pure unit-tested rules: cricket, predictions, rateLimit
 │   │   ├── realtime/              # catchupBuffer.ts + wsHub.ts
 │   │   ├── ai/                    # gemini, commentary, moderation, askTools, numericVerifier, ask, inningsSummary
-│   │   ├── simulator/             # Always-live 'demo' ball simulator (3s configured interval)
+│   │   ├── simulator/             # Always-live 'demo' ball simulator (2.5s configured interval)
 │   │   ├── routes/                # Exact contract endpoints + push + telemetry
 │   │   └── lib/                   # prisma, redis dual-mode bridge, auth, push, telemetry
 │   ├── scripts/loadtest-50.ts     # 50 concurrent WS clients <1000ms verifier
@@ -342,9 +331,9 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
    - Root: `backend/` · Build: `npm ci --include=dev && npm run build`
    - Start: `npm run prisma:migrate && npm start`. Startup creates the demo accounts and applies the configured production admin password. The migration command also recognizes a matching legacy schema created by `db push`. It stops on schema drift.
    - Keep alive with a free **UptimeRobot** monitor pinging `/api/health` every 5 minutes
-5. **Frontend:** **Cloudflare Workers static assets** (current deployment), Cloudflare Pages, or a Netlify static SPA — or serve directly behind **Caddy** on a single **Azure for Students** VM for zero-sleep single-origin HTTPS/WSS!
-   - Root: `frontend/` · Build: `npm run build` · Output: `dist`
-   - Env: `VITE_API_URL=https://<backend>`, `VITE_WS_URL=wss://<backend>`
+5. **Frontend on Cloudflare Workers.** From `frontend/`, run `npm ci` and `npm run build`. Leave `VITE_API_URL` and `VITE_WS_URL` empty to use same-origin REST and WebSocket.
+   - Deploy `npx wrangler deploy` from `frontend/` to publish the Worker with its assets. `API_ORIGIN` optionally overrides the upstream Render API.
+   - Verify `/api/health` on the frontend hostname returns JSON, open `/ws?matchId=demo` on the same host, and wait for an acknowledgement and a delivery before submitting a single URL. The direct Render API base above works for two-URL submissions.
 
 </details>
 

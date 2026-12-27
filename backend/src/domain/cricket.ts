@@ -106,6 +106,7 @@ export function computeWinProbabilityTeamA(params: {
 }
 
 export interface LiveBattingState {
+  freeHitNext: boolean;
   innings: number;
   battingTeam: string;
   bowlingTeam: string;
@@ -130,6 +131,7 @@ export function deriveLiveStateForNextBall(
 
   if (inningsBalls.length === 0) {
     return {
+      freeHitNext: false,
       innings,
       battingTeam,
       bowlingTeam,
@@ -153,8 +155,11 @@ export function deriveLiveStateForNextBall(
   let wickets = 0;
   let legalBalls = 0;
   let currentBowler = inningsBalls[0].bowler;
+  let freeHitNext = false;
 
   for (const ball of inningsBalls) {
+    if (ball.extraType === 'noball') freeHitNext = true;
+    else if (ball.isLegal) freeHitNext = false;
     runs += ball.totalRuns;
     if (ball.isWicket) wickets += 1;
     if (ball.isLegal) legalBalls += 1;
@@ -198,6 +203,7 @@ export function deriveLiveStateForNextBall(
   }
 
   return {
+    freeHitNext,
     innings,
     battingTeam,
     bowlingTeam,
@@ -275,7 +281,7 @@ export function generateDelivery(
       case '6':
         return make(6, 0, null, false, null, '6');
       case 'W': {
-        const kind = WICKET_KINDS[Math.floor(rng() * WICKET_KINDS.length)];
+        const kind = state.freeHitNext ? 'run out' : WICKET_KINDS[Math.floor(rng() * WICKET_KINDS.length)];
         return make(0, 0, null, true, kind, 'W');
       }
       case 'wide':
@@ -299,6 +305,7 @@ export function generateDelivery(
   const wicketThreshold = overProgress > 0.7 ? 0.165 : 0.14;
   if (roll < wicketThreshold) {
     const kind = WICKET_KINDS[Math.floor(rng() * WICKET_KINDS.length)];
+    if (state.freeHitNext && kind !== 'run out') return make(0, 0, null, false, null, '0');
     return make(0, 0, null, true, kind, 'W');
   }
   if (roll < 0.32) return make(0, 0, null, false, null, '0');
@@ -643,6 +650,7 @@ export function buildMatchScoreboard(
     status: match.status,
     cycle: match.cycle,
     cycleStartSeq: match.cycleStartSeq,
+    freeHitNext: match.status === 'live' && liveState.freeHitNext,
     currentInnings: match.currentInnings,
     battingTeam: match.battingTeam,
     bowlingTeam: match.bowlingTeam,

@@ -38,6 +38,7 @@ Every required endpoint and WebSocket message shape kept **exact** for automated
   - Leaderboard settlement: `{ "type": "leaderboard", "matchId", "leaderboard": [...], "settledOver"?: {...} }`
   - Innings summary (`G2`): `{ "type": "innings_summary", "matchId", "cycle", "summary": { headline, highlights: [3 items] } }`
   - Demo loop cycle reset (`seq` stays monotonic!): `{ "type": "match_reset", "matchId", "seq", "cycle", "resultText" }`
+- A retention reset also carries `reason: "history_pruned"`. Its `seq` is one less than the oldest retained delivery. A scoreboard with `freeHitNext: true` indicates that the batting side has a free hit pending.
 - **Client → Server JSON Messages (optional):**
   - `{ "type": "ping" }` → `{ "type": "pong", "serverTime" }`
   - `{ "type": "sync", "since": <seq> }` → streams missed balls after `seq`

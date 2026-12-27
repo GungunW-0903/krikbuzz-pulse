@@ -191,6 +191,7 @@ export function App() {
   const [snapshotSavedAt, setSnapshotSavedAt] = useState<string | null>(null);
   const [recovery, setRecovery] = useState<ReplayRecap | null>(null);
   const pendingRecap = useRef<ReplayRecap | null>(null);
+  const firstRetainedSeq = useRef<number | undefined>(undefined);
   const hasWatched = useRef(false);
   const lastPlay = useRef<{ cycle: number; innings: number } | null>(null);
   const isMountedRef = useRef(true);
@@ -235,29 +236,23 @@ export function App() {
       }
       setError(null);
       setReady(true);
+      setLoading(false);
 
       // Fetch balls, chat, and leaderboard independently so a failure in any secondary panel never breaks the match.
-      const [ballsResult, chatResult, lbResult] = await Promise.allSettled([
-        api.getBallsSinceWithMeta(MATCH_ID, liveMatch.cycleStartSeq),
-        isFromCache ? Promise.reject(new Error('offline')) : api.getChat(MATCH_ID),
-        api.getLeaderboard(MATCH_ID),
+      await Promise.allSettled([
+        api.getBallsSinceWithMeta(MATCH_ID, liveMatch.cycleStartSeq).then(({ data }) => {
+          setBalls(prev => {
+            const cycle = Math.max(liveMatch.cycle, prev.at(-1)?.cycle ?? 0);
+            return mergeBallsBySeq(prev, data.balls).filter(ball => ball.cycle >= cycle);
+          });
+        }).catch(async () => {
+          if (!isFromCache) return;
+          const cached = await loadOfflineSnapshot(MATCH_ID);
+          if (cached?.balls.length) setBalls(prev => prev.length ? prev : cached.balls);
+        }),
+        !isFromCache && api.getChat(MATCH_ID).then(({ messages }) => setChatMessages(messages)),
+        api.getLeaderboard(MATCH_ID).then(({ leaderboard }) => setLeaderboard(leaderboard)),
       ]);
-
-      if (ballsResult.status === 'fulfilled') {
-        const fetchedBalls = ballsResult.value.data.balls;
-        setBalls((prev) => mergeBallsBySeq(prev.filter((ball) => ball.cycle >= liveMatch.cycle), fetchedBalls));
-      } else if (isFromCache) {
-        const cached = await loadOfflineSnapshot(MATCH_ID);
-        if (cached && cached.balls.length > 0) {
-          setBalls((prev) => (prev.length > 0 ? prev : cached.balls));
-        }
-      }
-      if (chatResult.status === 'fulfilled') {
-        setChatMessages(chatResult.value.messages);
-      }
-      if (lbResult.status === 'fulfilled') {
-        setLeaderboard(lbResult.value.leaderboard);
-      }
     } catch {
       // Offline PWA fallback: hydrate immediately from IndexedDB with its original snapshot time!
       const cached = await loadOfflineSnapshot(MATCH_ID);
@@ -272,7 +267,7 @@ export function App() {
         setOfflineBanner(true);
         setError(null);
       } else if (!lastSeqRef.current) {
-        setError('Unable to connect to the live cricket backend. Make sure the API is running and retry.');
+        setError('The live score is temporarily unavailable. Check your connection and try again in a few seconds.');
       }
     } finally {
       setLoading(false);
@@ -336,7 +331,8 @@ export function App() {
         setOfflineBanner(false);
         const recovered = Number(msg.replayedCount ?? 0);
         if (pendingRecap.current || recovered > 0) {
-          if (pendingRecap.current) setRecovery(pendingRecap.current);
+          if (pendingRecap.current) setRecovery({ ...pendingRecap.current, firstRetainedSeq: firstRetainedSeq.current });
+          firstRetainedSeq.current = undefined;
           pendingRecap.current = null;
           void hydrateMatch();
         }
@@ -396,8 +392,8 @@ export function App() {
         lastPlay.current = { cycle: ball.cycle, innings: ball.innings };
 
         if (!replayed && ball.emittedAt) {
-          const latency = Math.max(1, Date.now() - Date.parse(ball.emittedAt));
-          if (latency < 15_000) setLastE2eMs(latency);
+          const latency = Date.now() - Date.parse(ball.emittedAt);
+          setLastE2eMs(Number.isFinite(latency) && latency >= 0 ? latency : null);
         }
 
         lastSeqRef.current = Math.max(lastSeqRef.current, ball.seq);
@@ -559,7 +555,12 @@ export function App() {
       }
 
       if (type === 'match_reset') {
-        showToast(`New match · Cycle #${msg.cycle}`);
+        if (msg.reason === 'history_pruned' && typeof msg.seq === 'number') {
+          firstRetainedSeq.current = msg.seq + 1;
+          showToast('Older deliveries have expired. Recovering available match history.');
+        } else {
+          showToast(`New match · Cycle #${msg.cycle}`);
+        }
         setMyPredictions([]);
         setLeaderboard([]);
         setBalls(prev => prev.filter(ball => ball.cycle === msg.cycle));
@@ -756,7 +757,6 @@ export function App() {
       </header> : <BroadcastHeader
         wsState={wsState}
         instanceId={instanceId}
-        lastE2eMs={lastE2eMs}
         offlineBanner={offlineBanner}
         user={user}
         pushEnabled={pushEnabled}
@@ -797,7 +797,6 @@ export function App() {
             canJump={balls.some(ball => ball.seq === recovery.highlight.seq)}
             onJump={handleJumpToSeq} onDismiss={() => setRecovery(null)} />
         )}
-        <OverCompleteCard summary={overSummary} onDismiss={() => setOverSummary(null)} />
         {loading ? (
           <div className="space-y-4" aria-busy="true" aria-label="Loading live match">
             <div className="h-56 rounded-2xl shimmer-bar" />
@@ -836,6 +835,7 @@ export function App() {
                 onJumpToSeq={handleJumpToSeq}
               />
 
+              <OverCompleteCard summary={overSummary} onDismiss={() => setOverSummary(null)} />
               <InningsSummaryBanner summaries={scoreboard.summaries} />
 
               {chaseRoom ? <BallFeed balls={balls} highlightedSeq={highlightedSeq} /> : desktop ? (

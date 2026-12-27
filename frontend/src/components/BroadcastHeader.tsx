@@ -17,7 +17,6 @@ import type { VoiceLang } from '../lib/voiceCommentary';
 interface HeaderProps {
   wsState: WsConnectionState;
   instanceId: string;
-  lastE2eMs: number | null;
   offlineBanner: boolean;
   user: PublicUser | null;
   pushEnabled: boolean;
@@ -33,7 +32,6 @@ interface HeaderProps {
 export function BroadcastHeader({
   wsState,
   instanceId,
-  lastE2eMs,
   offlineBanner,
   user,
   pushEnabled,
@@ -74,14 +72,6 @@ export function BroadcastHeader({
                 <span className="hidden sm:inline font-mono-num text-[10px] text-emerald-200/90 border-l border-emerald-500/25 pl-1.5">
                   {instanceId}
                 </span>
-                {lastE2eMs !== null && (
-                  <span
-                    className="hidden md:inline font-mono-num text-emerald-200/80 border-l border-emerald-500/25 pl-1.5"
-                    title="Emission-to-receipt time (browser clock minus server emittedAt)"
-                  >
-                    {Math.round(lastE2eMs)}ms
-                  </span>
-                )}
               </>
             ) : (
               <>
