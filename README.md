@@ -3,7 +3,7 @@
 
 **Miss an over? See exactly what changed.** Krikbuzz Pulse is a simulated live cricket match centre. Step away with Australia needing 23 runs off 12 balls. When you return, see the new equation, the runs and wicket you missed, and the delivery behind the score.
 
-[Open the live match centre](https://krikbuzz-pulse.wadhwagungun09.workers.dev) · [Watch the captioned guest demo](docs/media/miss-an-over.webm) · [View the mobile scorecard](docs/media/mobile-scorecard.png)
+[Open the live match centre](https://krikbuzz-pulse.wadhwagungun09.workers.dev) · [Watch / download guest demo (WebM)](https://github.com/GungunW-0903/krikbuzz-pulse/raw/main/docs/media/miss-an-over.webm) · [View the mobile scorecard](docs/media/mobile-scorecard.png)
 
 ## Try the chase as a guest
 
@@ -27,6 +27,7 @@
 | Ask what changed the match and open a citation | The server computes facts from stored deliveries. Ask verifies the selected text and its numbers before showing an answer. Ball-by-ball commentary runs separately and has a deterministic fallback. |
 | Predict the next over | The first delivery locks that over. Database uniqueness prevents duplicate picks. Settlement awards 10, 3 or 0 points. |
 | Follow the same score on two servers | The Docker setup runs a simulator leader and a WebSocket follower joined by Redis. Engine Room shows which instance served the socket. |
+| Turn on live spoken commentary (`OFF \| EN \| HI`) | Header toggle reads each live delivery and end-of-over recap aloud via the Web Speech API in English or Hindi (with automatic Romanized Hinglish fallback when no local Hindi voice is installed). |
 
 [Architecture](ARCHITECTURE.md) · [API and WebSocket contract](docs/API_CONTRACT.md) · [Scaling design](docs/SCALING_100K.md) · [CI workflow](https://github.com/GungunW-0903/krikbuzz-pulse/actions/workflows/ci.yml) · [Engineering log](CHANGELOG.md)
 
@@ -148,6 +149,7 @@ User Question
 | **AI Innings Summary (`G2`)** | Day 4 | ✅ Live on `main` | Auto-generated headline + exactly **3 highlights** on innings break |
 | **Offline PWA Scorecard** | Day 5 | ✅ Live on `main` | `vite-plugin-pwa` Service Worker + IndexedDB cache with auto-sync via `since=<lastSeq>` |
 | **Web Push Wicket Alerts** | Day 3 / 5 | ✅ Live on production | VAPID push subscription API + `sw-push.js` background wicket notifications *(iOS Safari requires "Add to Home Screen")* |
+| **Live Voice Commentary (`EN / HI`)** | Day 5 | ✅ Live on `main` | Header `OFF \| EN \| HI` toggle using Web Speech API (`voiceCommentary.ts`) for grounded ball-by-ball callouts, end-of-over spoken recaps, and automatic Hinglish fallback *(availability depends on device/browser voices)* |
 | **Voice "Ask the Match"** | Day 5 | ✅ Live on `main` | Web Speech API mic input (`en-IN`) + optional spoken reply toggle |
 | **`While You Were Away` Recap** | Day 4 | ✅ Live on `main` | Constant-memory reconnect recap showing missed deliveries, runs, wickets & jump link to key highlight |
 | **Turning-Point Citation Journey** | Day 4 | ✅ Live on `main` | `"What changed the match?"` cites exact `turningPoint.seq`, with Ask history preserved across mobile tab switches |
@@ -207,7 +209,7 @@ TP_SEQ=4238 -> ASK={"toolsUsed":["get_turning_point"],"citations":[4238],"ground
 
 **Miss an over.** Choose **Open scripted chase** in the match centre. Open **Open live observer** in a second tab or send that link to a phone that can reach the same server. On the first screen, choose **Miss an over**. The observer follows seven deliveries live while the first screen pauses its WebSocket. On reconnect, compare 23 needed off 12 with 15 off six, then choose **View wicket #7** to focus the decisive delivery. **Run again** opens a fresh room. The regular demo continues independently. The scripted chase works as a guest with the deterministic commentary fallback.
 
-1. Open the live match centre at **https://krikbuzz-pulse.wadhwagungun09.workers.dev** (or `http://localhost:5173` after `docker compose up --build`). Select a recent delivery or a win probability (heuristic estimate) marker to focus its commentary.
+1. Open the live match centre at **https://krikbuzz-pulse.wadhwagungun09.workers.dev** (or `http://localhost:5173` after `docker compose up --build`). Toggle **EN / HI** in the header to hear grounded live voice commentary and end-of-over recaps (browser voice support varies), and select a recent delivery or a win probability (heuristic estimate) marker to focus its commentary.
 2. Press **E** to open Engine Room. Compare **DB Transaction Time** (full `prisma.$transaction` commit), **Emission → Receipt**, and **Server Send Loop** alongside the active client count and environment. In the **local Docker Compose demo**, click **Open follower (api-2) ↗** to open a second tab routed through nginx to `api-2` (`?node=api-2`) and confirm both tabs show the same `seq` while served by different instances (`api-1` vs `api-2`). On either deployment, run the eight-second disconnect and compare the last sequence, replayed deliveries, gaps and duplicates.
 3. Ask “Who is the top scorer?” and open a cited ball. Ask for the weather to see a refusal. The server builds verified sentences from stored deliveries. Gemini can select complete sentences. A failed numeric, entity or text check returns the computed answer.
 4. Sign in as a fan. Pick an over bucket, watch the six legal-ball markers and check the leaderboard after settlement. A wide locks an over but does not consume a legal ball.
