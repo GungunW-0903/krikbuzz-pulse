@@ -143,6 +143,7 @@ export interface TurningPoint {
 }
 
 export interface MatchScoreboard {
+  freeHitNext: boolean;
   id: string;
   title: string;
   shortTitle: string;
@@ -220,5 +221,5 @@ export type ServerWsMessage =
   | { type: 'chat'; message: ChatMessageDTO }
   | { type: 'leaderboard'; matchId: string; leaderboard: LeaderboardEntry[]; settledOver?: { innings: number; over: number; actual: number; bucket: PredictionBucket } }
   | { type: 'innings_summary'; matchId: string; cycle: number; summary: InningsSummaryDTO }
-  | { type: 'match_reset'; matchId: string; seq: number; cycle: number; resultText: string | null }
+  | { type: 'match_reset'; matchId: string; seq: number; cycle: number; resultText: string | null; reason?: 'history_pruned' }
   | { type: 'pong'; serverTime: string };

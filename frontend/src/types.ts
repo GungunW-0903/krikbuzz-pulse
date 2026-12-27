@@ -131,6 +131,7 @@ export interface TurningPoint {
 }
 
 export interface MatchScoreboard {
+  freeHitNext?: boolean;
   id: string;
   title: string;
   shortTitle: string;

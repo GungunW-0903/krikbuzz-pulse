@@ -1,6 +1,7 @@
 import type { BallEvent } from '../types';
 
 export interface ReplayRecap {
+  firstRetainedSeq?: number;
   count: number;
   inningsCount: number;
   legalBalls: number;

@@ -30,6 +30,13 @@ test('scripted chase reconnects with chase equation and focused wicket delivery'
   await expect(page).toHaveURL(/\?chase=chase-/);
   await expect(page.getByText('CONNECTED', { exact: false })).toBeVisible();
   await expect(page.getByText('23', { exact: true }).first()).toBeVisible();
+  const phone = page.getByRole('button', { name: 'Watch on my phone' });
+  await phone.click();
+  await expect(page.locator('#observer-qr svg')).toBeVisible();
+  const observerUrl = new URL(page.url());
+  observerUrl.searchParams.set('watch', '1');
+  await expect(page.getByRole('link', { name: /Open live observer/ })).toHaveAttribute('href', observerUrl.href);
+  await phone.click();
 
   await page.getByRole('button', { name: /^Miss an over$/i }).click();
   const recap = page.locator('#replay-recap');
@@ -40,6 +47,34 @@ test('scripted chase reconnects with chase equation and focused wicket delivery'
 
   await page.getByRole('button', { name: /View wicket #7/i }).click();
   await expect(page.locator('#ball-seq-7')).toBeFocused();
+});
+
+test('renders the score while the leaderboard is still loading', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/matches/demo/leaderboard', async route => {
+    await gate;
+    await route.fulfill({ json: { leaderboard: [] } });
+  });
+  try {
+    await page.goto('/');
+    await expect(page.getByLabel('Live match scoreboard')).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+test('keeps match controls inside a narrow phone viewport', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Phone layout check');
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await expect(page.getByLabel('Live match scoreboard')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const join = await page.getByRole('button', { name: 'Join match' }).boundingBox();
+    expect(join).not.toBeNull();
+    expect(join!.x + join!.width).toBeLessThanOrEqual(width);
+  }
 });
 
 test('Ask citation works across tabs and handles match-cycle reset gracefully', async ({ page, request, isMobile }) => {

@@ -16,8 +16,9 @@ export function ReplayRecapCard({ recap, chase, canJump, onJump, onDismiss }: {
       <History size={23} aria-hidden="true" />
       <div role="status">
         <h2>While you were away</h2>
+        {recap.firstRetainedSeq !== undefined && <p>Earlier deliveries have expired. Available history starts at delivery #{recap.firstRetainedSeq}.</p>}
         {chase && <div className="chase-equation" aria-label="Chase equation">
-          <span>Before <b>{chase.target - last.inningsRuns + runs} off {remaining + recap.legalBalls}</b></span>
+          <span>{recap.firstRetainedSeq || count !== inningsCount ? 'Before recovered deliveries' : 'Before'} <b>{chase.target - last.inningsRuns + runs} off {remaining + recap.legalBalls}</b></span>
           <i aria-hidden="true">→</i>
           <span>At reconnect <b>{Math.max(0, chase.target - last.inningsRuns)} off {remaining}</b></span>
         </div>}

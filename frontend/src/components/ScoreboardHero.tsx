@@ -86,7 +86,7 @@ export function ScoreboardHero({
             <span
               key={flashEvent.id}
               role="status"
-              aria-live="assertive"
+              aria-live="off"
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide uppercase animate-flash-badge ${
                 flashEvent.kind === 'wicket'
                   ? 'bg-red-500 text-white'
@@ -155,6 +155,7 @@ export function ScoreboardHero({
           </div>
 
           <div className="mt-2 text-sm text-slate-200">
+            {scoreboard.freeHitNext && <strong className="free-hit">Next ball · Free hit</strong>}
             {scoreboard.resultText ? (
               <span className="font-semibold text-amber-300">
                 {scoreboard.resultText} · Next match starting soon
@@ -224,14 +225,13 @@ export function ScoreboardHero({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Flame className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                   <span className="truncate text-slate-200">
-                    <strong className="text-amber-300 font-semibold">Ov {tp.oversDisplay}</strong>
+                    <strong className="text-amber-300 font-semibold">Inn {tp.innings} · Ov {tp.oversDisplay}</strong>
                     {' · '}
                     {shortHeadline}
                   </span>
                 </div>
                 <span className="shrink-0 font-mono-num font-bold text-amber-300">
-                  {tp.deltaWinProb > 0 ? '+' : ''}
-                  {tp.deltaWinProb}%
+                  {scoreboard.teamAShort} {tp.deltaWinProb > 0 ? '+' : ''}{tp.deltaWinProb} pp
                 </span>
               </button>
             );

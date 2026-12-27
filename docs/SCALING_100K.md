@@ -11,7 +11,7 @@ Measure serialized frame bytes on the deployed service. For example, a 12 KB sco
 
 Completed commentary jobs and abandoned scripted-chase rooms are eligible for cleanup after 24 hours. The worker removes at most 500 completed jobs every ten minutes per instance. Commentary remains on the ball record. Pending and in-progress jobs remain available for recovery.
 
-The simulator leader also enforces a rolling `Ball` retention window (`BALL_RETENTION_MAX`, default `25,000` completed-cycle deliveries — ~20+ hours / 350+ full cycles, keeping Postgres far below 512 MB indefinitely while preserving monotonic `seq`). When a client requests a sequence older than the retained prefix, REST `/balls` starts at the oldest retained delivery and WebSocket replay emits `match_reset` before streaming the retained window contiguously. REST and WebSocket replay both page in chunks of 128 deliveries. Before running a large multi-match production deployment, budget for storage, backups and a partitioned archive.
+The simulator leader also enforces a rolling `Ball` retention window (`BALL_RETENTION_MAX`, default `25,000` deliveries, with the current and previous cycles protected during batched cleanup). When a client requests a sequence older than the retained prefix, REST `/balls` starts at the oldest retained delivery and WebSocket replay emits `match_reset` before streaming the retained window contiguously. REST and WebSocket replay both page in chunks of 128 deliveries. Monitor total database size separately. Accounts, predictions, subscriptions and chat have their own growth rates.
 
 ## Ordered Failure Analysis at 100,000 Concurrent Fans
 

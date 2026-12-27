@@ -159,6 +159,7 @@ export function initWsHub(server: HttpServer): WebSocketServer {
               ws,
               JSON.stringify({
                 type: 'match_reset',
+                reason: 'history_pruned',
                 matchId,
                 seq: oldest.seq - 1,
                 cycle: oldest.cycle,

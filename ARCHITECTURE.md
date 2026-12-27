@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  subgraph Client["Mobile-First PWA (React + Vite + Cloudflare Pages / Netlify)"]
+  subgraph Client["Mobile-First PWA (React + Vite + Cloudflare Workers)"]
     UI["Broadcast Control Room UI"]
     IDB["IndexedDB Ball Cache + SW"]
     Voice["Web Speech API + Web Push"]
@@ -14,7 +14,7 @@ flowchart LR
     API["Express REST API\n(Exact Evaluator Contract)"]
     WS["Native ws Hub\n(/ws?matchId=<id>&since=<seq>)"]
     BUF["Two-Phase Catch-Up Buffer\n(Zero-Gap, Zero-Dup Replay)"]
-    SIM["Ball Simulator\n(always-live demo, 3s interval)"]
+    SIM["Ball Simulator\n(always-live demo, 2.5s interval)"]
     MOD["Rate Limit (5/10s) +\nHybrid AI Moderation (422)"]
     CMT["Async Non-Blocking\nCommentary Worker"]
     RAG["SQL Tool Engine +\nNumeric Citation Verifier"]
@@ -68,7 +68,7 @@ A naive implementation queries Postgres for `seq > S`, sends those rows, and *th
 3. The hub captures the current sequence H after subscribing. It reads up to 128 balls per query with `WHERE matchId = :id AND seq > S AND seq <= H ORDER BY seq ASC`, moving S forward after each batch.
 4. **Phase 1 (`replayFromDb`)** streams missed DB rows strictly in order and tracks `highestSentSeq`.
 5. **Phase 2 (`flushToLive`)** sorts `staging[]` by `seq`, drops anything `<= highestSentSeq` (deduplicating overlap), emits the remaining frames, and flips `mode = "live"`.
-6. **Looping demo match safety:** When the demo match finishes Innings 2 and restarts, `cycle` increments and `cycleStartSeq` advances, while `seq` **never resets backwards**. Reconnecting clients always stay monotonic.
+6. **Looping demo match safety:** When the demo match finishes Innings 2 and restarts, `cycle` increments and `cycleStartSeq` advances, while `seq` **never resets backwards**. Reconnecting clients stay monotonic. If their cursor predates retained history, the hub sends a reset carrying the retained boundary before replay.
 
 ---
 

@@ -6,6 +6,7 @@ import {
   calcRunRate,
   deriveLiveStateForNextBall,
   formatOvers,
+  generateDelivery,
 } from '../../src/domain/cricket.js';
 import type { BallEvent } from '../../src/domain/types.js';
 
@@ -46,6 +47,19 @@ function makeBall(overrides: Partial<BallEvent>): BallEvent {
 }
 
 describe('cricket domain rules (M2)', () => {
+  it('carries a free hit through illegal deliveries and clears it after one legal ball', () => {
+    const noBall = makeBall({ isLegal: false, extraType: 'noball' });
+    const wide = makeBall({ isLegal: false, extraType: 'wide' });
+    const history = [noBall, wide, noBall, wide];
+    const state = deriveLiveStateForNextBall(history, 'India', 'Australia', 1);
+    expect(state.freeHitNext).toBe(true);
+    expect(generateDelivery(state, 5, undefined, () => 0.1).isWicket).toBe(false);
+    expect(generateDelivery(state, 5, 'W', () => 0.5).wicketKind).toBe('run out');
+    const next = deriveLiveStateForNextBall([...history, makeBall({})], 'India', 'Australia', 1);
+    expect(next.freeHitNext).toBe(false);
+    expect(generateDelivery(next, 5, undefined, () => 0.1).wicketKind).toBe('caught');
+    expect(deriveLiveStateForNextBall([], 'Australia', 'India', 2).freeHitNext).toBe(false);
+  });
   it('keeps the final scoreboard and momentum chart neutral on a completed tie', () => {
     const balls = Array.from({ length: 6 }, (_, i) => makeBall({
       seq: i + 1, innings: 2, battingTeam: 'Australia', bowlingTeam: 'India',
