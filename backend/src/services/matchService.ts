@@ -595,6 +595,11 @@ export async function advanceMatchOneStep(
   const commitMs = Math.max(1, Math.round(performance.now() - txStart));
   telemetry.commitLatency.record(commitMs);
   telemetry.ballsPublished += 1;
+  // Persist measured commit duration asynchronously so REST/replays match live frames
+  // without adding latency to the WebSocket broadcast path.
+  void prisma.ball
+    .update({ where: { id: ballRow.id }, data: { commitMs } })
+    .catch(() => {});
 
   const ballEvent: BallEvent = {
     ...serializeBall(ballRow),

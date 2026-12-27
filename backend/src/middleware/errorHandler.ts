@@ -37,6 +37,15 @@ export function errorHandler(
     res.status(404).json({ error: 'Requested resource not found.' });
     return;
   }
+  if (prismaCode === 'P2003') {
+    const field = String((err as { meta?: { field_name?: string } })?.meta?.field_name ?? '');
+    if (field.includes('userId')) {
+      res.status(401).json({ error: 'Account no longer exists. Please sign in again.' });
+      return;
+    }
+    res.status(404).json({ error: 'Referenced resource not found.' });
+    return;
+  }
 
   const rawStatus =
     (err as { statusCode?: number; status?: number })?.statusCode ??

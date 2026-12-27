@@ -26,4 +26,16 @@ describe('SlidingWindowLimiter (M5)', () => {
     // 0.3s later (10.1s — a new fixed 10s window!) must STILL be blocked
     expect(limiter.check('spammer', 10_100).allowed).toBe(false);
   });
+
+  it('evicts expired keys automatically when growing past threshold', () => {
+    const limiter = new SlidingWindowLimiter(5, 10_000);
+    for (let i = 0; i < 510; i += 1) {
+      limiter.check(`ip-${i}`, 1_000);
+    }
+    // After window expires, checking a new key prunes stale buckets without affecting fresh check
+    const res = limiter.check('ip-fresh', 20_000);
+    expect(res.allowed).toBe(true);
+    expect(res.count).toBe(1);
+    expect(limiter.check('ip-0', 20_001).count).toBe(1);
+  });
 });

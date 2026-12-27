@@ -6,7 +6,17 @@ import { logInfo, logWarn } from './logger.js';
 export type PubSubHandler = (channel: string, message: string) => void;
 
 const CHANNEL_PREFIX = 'krikbuzz:match:';
-const memoryLimiter = new SlidingWindowLimiter(5, 10_000);
+const memoryLimiters = new Map<string, SlidingWindowLimiter>();
+
+function getMemoryLimiter(maxEvents: number, windowMs: number): SlidingWindowLimiter {
+  const key = `${maxEvents}:${windowMs}`;
+  let limiter = memoryLimiters.get(key);
+  if (!limiter) {
+    limiter = new SlidingWindowLimiter(maxEvents, windowMs);
+    memoryLimiters.set(key, limiter);
+  }
+  return limiter;
+}
 
 let pubClient: Redis | null = null;
 let subClient: Redis | null = null;
@@ -40,6 +50,14 @@ export async function initRedisBridge(): Promise<void> {
 
     pubClient.on('error', (err) => logWarn('redis-pub', err.message));
     subClient.on('error', (err) => logWarn('redis-sub', err.message));
+    const markDisconnected = () => { redisReady = false; };
+    pubClient.on('close', markDisconnected);
+    pubClient.on('end', markDisconnected);
+    pubClient.on('reconnecting', markDisconnected);
+    subClient.on('close', markDisconnected);
+    subClient.on('end', markDisconnected);
+    pubClient.on('ready', () => { if (subClient?.status === 'ready') redisReady = true; });
+    subClient.on('ready', () => { if (pubClient?.status === 'ready') redisReady = true; });
 
     await Promise.all([pubClient.connect(), subClient.connect()]);
 
@@ -175,7 +193,7 @@ export async function checkChatRateLimit(
     }
   }
 
-  return memoryLimiter.check(key, now);
+  return getMemoryLimiter(maxEvents, windowMs).check(key, now);
 }
 
 const PRESENCE_KEY = 'krikbuzz:presence:ws';

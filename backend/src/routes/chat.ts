@@ -17,6 +17,11 @@ const chatSchema = z.object({
 chatRouter.get('/', async (req, res, next) => {
   try {
     const matchId = String((req.params as Record<string, string | undefined>).id ?? '');
+    const match = await prisma.match.findUnique({ where: { id: matchId }, select: { id: true } });
+    if (!match) {
+      res.status(404).json({ error: `Match '${matchId}' not found.` });
+      return;
+    }
     const rows = await prisma.chatMessage.findMany({
       where: { matchId },
       orderBy: { createdAt: 'desc' },
