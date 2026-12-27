@@ -123,6 +123,7 @@ export function App() {
   const [voiceLang, setVoiceLang] = useState<VoiceLang>(() => loadVoiceLang());
   const voiceLangRef = useRef<VoiceLang>(voiceLang);
   voiceLangRef.current = voiceLang;
+  const voiceDelayRef = useRef<number | null>(null);
   const [flashEvent, setFlashEvent] = useState<BallFlashEvent | null>(null);
   const [overSummary, setOverSummary] = useState<OverCompleteSummary | null>(null);
 
@@ -160,13 +161,23 @@ export function App() {
 
   useEffect(() => {
     preloadVoices();
-    return () => stopSpeech();
+    return () => {
+      if (voiceDelayRef.current !== null) {
+        clearTimeout(voiceDelayRef.current);
+        voiceDelayRef.current = null;
+      }
+      stopSpeech();
+    };
   }, []);
 
   const handleChangeVoiceLang = useCallback((lang: VoiceLang) => {
     setVoiceLang(lang);
     saveVoiceLang(lang);
     if (lang === 'off') {
+      if (voiceDelayRef.current !== null) {
+        clearTimeout(voiceDelayRef.current);
+        voiceDelayRef.current = null;
+      }
       stopSpeech();
       showToast('Voice commentary muted.');
       return;
@@ -510,27 +521,34 @@ export function App() {
           }
         }
 
-        // Trigger voice AFTER updating scoreboard & balls state so the delivery is visible on screen first.
+        // Trigger voice AFTER updating scoreboard & balls state, always cancelling any older
+        // pending/active ball speech so what you hear ALWAYS matches the ball visible on screen.
         if (!replayed && !catchingUp && voiceLangRef.current !== 'off') {
+          if (voiceDelayRef.current !== null) {
+            clearTimeout(voiceDelayRef.current);
+            voiceDelayRef.current = null;
+          }
           const lang = voiceLangRef.current;
           const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
           if (overSummaryData) {
             const spoken = buildLiveOverEndSpeechText(ball, overSummaryData, lang, useHinglish);
             const fallbackText = buildLiveOverEndSpeechText(ball, overSummaryData, 'hi', true);
-            window.setTimeout(() => {
+            voiceDelayRef.current = window.setTimeout(() => {
+              voiceDelayRef.current = null;
               if (voiceLangRef.current === lang) {
-                speakCommentary(spoken, lang, { rate: 1.2, pitch: 1.0, fallbackText });
+                speakCommentary(spoken, lang, { immediate: true, rate: 1.2, pitch: 1.0, fallbackText });
               }
-            }, 220);
+            }, 80);
           } else {
             const spoken = buildBallSpeechText(ball, lang, useHinglish);
             const fallbackText = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : spoken;
             const prosody = getVoiceProsody(ball);
-            window.setTimeout(() => {
+            voiceDelayRef.current = window.setTimeout(() => {
+              voiceDelayRef.current = null;
               if (voiceLangRef.current === lang) {
-                speakCommentary(spoken, lang, { ...prosody, fallbackText });
+                speakCommentary(spoken, lang, { ...prosody, immediate: true, fallbackText });
               }
-            }, 220);
+            }, 80);
           }
         }
         return;
