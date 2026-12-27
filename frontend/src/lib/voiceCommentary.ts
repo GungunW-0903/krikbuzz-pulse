@@ -355,21 +355,22 @@ export function buildInningsBreakSpeechText(
   lang: 'en' | 'hi',
   romanizedHindi = false
 ): string {
-  const ballLine = buildBallSpeechText(ball, lang, romanizedHindi);
   const finishedTeam = ball.battingTeam;
   const nextBattingTeam = ball.bowlingTeam;
   const score = { runs: ball.inningsRuns, wickets: ball.inningsWickets };
 
+  // Start directly with "Innings break" as one smooth comma-separated sentence so
+  // Windows/Chrome TTS speaks it reliably without mid-string drops.
   if (lang === 'hi' && romanizedHindi) {
     const targetPart = target !== null ? `, target ${target}` : '';
-    return `${ballLine} Innings break! ${finishedTeam} ${score.runs} par ${score.wickets}. ${nextBattingTeam} batting karegi, ${finishedTeam} bowling${targetPart}.`;
+    return `Innings break, ${finishedTeam} ${score.runs} par ${score.wickets}, ${nextBattingTeam} batting karegi, ${finishedTeam} bowling${targetPart}.`;
   }
   if (lang === 'hi') {
     const targetPart = target !== null ? `, टारगेट ${target}` : '';
-    return `${ballLine} इनिंग्स ब्रेक! ${finishedTeam} ${score.runs} पर ${score.wickets}। ${nextBattingTeam} बैटिंग करेगी, ${finishedTeam} बॉलिंग${targetPart}।`;
+    return `इनिंग्स ब्रेक, ${finishedTeam} ${score.runs} पर ${score.wickets}, ${nextBattingTeam} बैटिंग करेगी, ${finishedTeam} बॉलिंग${targetPart}।`;
   }
   const targetPart = target !== null ? `, target ${target}` : '';
-  return `${ballLine} Innings break! ${finishedTeam} ${score.runs} for ${score.wickets}. ${nextBattingTeam} batting next, ${finishedTeam} bowling${targetPart}.`;
+  return `Innings break, ${finishedTeam} ${score.runs} for ${score.wickets}, ${nextBattingTeam} batting next, ${finishedTeam} bowling${targetPart}.`;
 }
 
 export function getVoiceProsody(
@@ -526,7 +527,7 @@ function playUtterance(text: string, lang: 'en' | 'hi', opts?: SpeakOptions): vo
     activeUtterance = utter;
     synth.speak(utter);
 
-    // Safety timer in case a browser TTS engine drops `onend`, preventing the FIFO queue from stalling.
+    // Safety timer in case a browser TTS engine drops `onend`, preventing the queue from stalling.
     stuckTimer = setTimeout(() => {
       stuckTimer = null;
       if (activeUtterance === utter) {
@@ -537,7 +538,7 @@ function playUtterance(text: string, lang: 'en' | 'hi', opts?: SpeakOptions): vo
         }
         finishAndAdvance(utter);
       }
-    }, 9000);
+    }, text.length > 60 ? 14000 : 9000);
 
     // If a cloud/Online voice silently hangs without firing onstart within 1.2s, switch to a local voice.
     if (voice && !isLocalVoice(voice)) {
@@ -574,10 +575,11 @@ export function speakCommentary(
       activeUtterance = null;
       if (synth.speaking || synth.pending) {
         synth.cancel();
+        // Give Windows/Chrome SAPI enough time to finish cancelling so the next utterance isn't silently dropped.
         speakTimer = setTimeout(() => {
           speakTimer = null;
           playUtterance(text, lang, opts);
-        }, 60);
+        }, 140);
       } else {
         playUtterance(text, lang, opts);
       }
