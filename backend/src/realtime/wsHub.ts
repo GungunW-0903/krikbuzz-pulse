@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { env } from '../config/env.js';
 import { logInfo, logWarn } from '../lib/logger.js';
-import { publishMatchEvent, subscribeMatchChannel } from '../lib/redis.js';
+import { publishMatchEvent, publishWsPresence, subscribeMatchChannel } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
 import { getBallsSince, getMatchLastSeq } from '../services/matchService.js';
 import type { ServerWsMessage } from '../domain/types.js';
@@ -66,6 +66,7 @@ function updateActiveClientCount(): void {
     total += set.size;
   }
   telemetry.activeWsClients = total;
+  void publishWsPresence(total);
 }
 
 const MAX_BUFFERED_BYTES = 1_048_576; // 1 MB slow-consumer guard
@@ -197,6 +198,9 @@ export function initWsHub(server: HttpServer): WebSocketServer {
   // Periodic WebSocket heartbeat to evict dead sockets quickly
   heartbeatTimer = setInterval(() => {
     if (!wss) return;
+    if (telemetry.activeWsClients > 0) {
+      void publishWsPresence(telemetry.activeWsClients);
+    }
     for (const room of clientsByMatch.values()) {
       for (const client of room) {
         if (!client.isAlive) {

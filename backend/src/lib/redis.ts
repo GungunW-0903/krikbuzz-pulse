@@ -178,6 +178,37 @@ export async function checkChatRateLimit(
   return memoryLimiter.check(key, now);
 }
 
+const PRESENCE_KEY = 'krikbuzz:presence:ws';
+const PRESENCE_TTL_MS = 40_000;
+
+/**
+ * Publishes this instance's active WebSocket viewer presence to Redis so the
+ * commentary outbox worker on any node knows if fans are connected elsewhere (G1).
+ */
+export async function publishWsPresence(activeClients: number): Promise<void> {
+  if (!redisReady || !pubClient) return;
+  try {
+    if (activeClients > 0) {
+      await pubClient.hset(PRESENCE_KEY, env.INSTANCE_ID, String(Date.now() + PRESENCE_TTL_MS));
+    } else {
+      await pubClient.hdel(PRESENCE_KEY, env.INSTANCE_ID);
+    }
+  } catch {
+    // Non-critical presence hint; commentary still falls back safely.
+  }
+}
+
+export async function hasActiveClusterWsClients(): Promise<boolean> {
+  if (!redisReady || !pubClient) return false;
+  try {
+    const entries = await pubClient.hgetall(PRESENCE_KEY);
+    const now = Date.now();
+    return Object.values(entries).some((expiresAt) => Number(expiresAt) > now);
+  } catch {
+    return false;
+  }
+}
+
 export async function closeRedisBridge(): Promise<void> {
   redisReady = false;
   await Promise.allSettled([

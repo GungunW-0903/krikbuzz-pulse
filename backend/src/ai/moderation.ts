@@ -10,7 +10,7 @@ export interface ModerationResult {
 
 const ABUSIVE_PATTERNS: RegExp[] = [
   /\b(fuck|fucking|motherfucker|mf|shit|bitch|bastard|asshole|dick|cock|cunt|slut|whore|idiot|moron|retard|stfu|kys|kill yourself|die)\b/i,
-  /\b(chutiya|madarchod|behenchod|bhosdike|bkl|mc|bc|harami|kamina|gandu|randi|lodu|lauda)\b/i,
+  /\b(chutiya|madarchod|behenchod|bhosdike|bkl|mc|harami|kamina|gandu|randi|lodu|lauda)\b/i,
   /\b(nigger|faggot|terrorist scum|go die|hang yourself|i will kill)\b/i,
   /\b(free crypto|whatsapp me|telegram group|bit\.ly\/|click here to win|guaranteed profit|match fixing tip)\b/i,
 ];
