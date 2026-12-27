@@ -31,9 +31,8 @@ interface SpeakOptions {
   attempt?: number;
 }
 
-// Strict FIFO queue so ball callouts arriving during an end-of-over recap play in exact order
-// instead of being dropped or jumping straight to ball 3/4.
-const MAX_SPEECH_QUEUE = 12;
+// Strict short FIFO queue so consecutive balls stay in exact order without drifting behind the live score.
+const MAX_SPEECH_QUEUE = 3;
 const speechQueue: QueuedSpeech[] = [];
 
 export function loadVoiceLang(): VoiceLang {
@@ -293,6 +292,40 @@ export function buildOverSummarySpeechText(
   return [`Over ${over} complete`, `score ${inningsRuns} for ${inningsWickets}`, battersPart, bowlerEn]
     .filter(Boolean)
     .join(', ') + '.';
+}
+
+/**
+ * Ultra-concise live end-of-over line combining the 6th ball outcome with the exact
+ * over-end total so speech finishes inside the 2.5s delivery window before the next over starts.
+ */
+export function buildLiveOverEndSpeechText(
+  ball: Pick<
+    BallEvent,
+    | 'striker'
+    | 'bowler'
+    | 'runsOffBat'
+    | 'extras'
+    | 'extraType'
+    | 'totalRuns'
+    | 'isWicket'
+    | 'wicketKind'
+    | 'dismissed'
+    | 'isSix'
+    | 'isBoundary'
+  >,
+  summary: Pick<OverSummarySpeechInput, 'over' | 'inningsRuns' | 'inningsWickets'>,
+  lang: 'en' | 'hi',
+  romanizedHindi = false
+): string {
+  const ballLine = buildBallSpeechText(ball, lang, romanizedHindi);
+  const { over, inningsRuns, inningsWickets } = summary;
+  if (lang === 'hi' && romanizedHindi) {
+    return `${ballLine} Over ${over} khatam, ${inningsRuns} par ${inningsWickets}.`;
+  }
+  if (lang === 'hi') {
+    return `${ballLine} ओवर ${over} समाप्त, ${inningsRuns} पर ${inningsWickets}।`;
+  }
+  return `${ballLine} Over ${over} done, ${inningsRuns} for ${inningsWickets}.`;
 }
 
 export function getVoiceProsody(

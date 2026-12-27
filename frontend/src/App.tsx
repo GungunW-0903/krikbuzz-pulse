@@ -5,7 +5,7 @@ import { PulseBrand } from './components/PulseBrand';
 import { VoiceToggle } from './components/VoiceToggle';
 import {
   buildBallSpeechText,
-  buildOverSummarySpeechText,
+  buildLiveOverEndSpeechText,
   getSelectedVoiceLabel,
   getVoiceProsody,
   loadVoiceLang,
@@ -497,15 +497,16 @@ export function App() {
           if (voiceLangRef.current !== 'off') {
             const lang = voiceLangRef.current;
             const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
-            // Always queue the delivery's own callout first, then queue the end-of-over recap
-            // behind it so neither the 6th ball nor the next over's opening balls are skipped.
-            const ballSpoken = buildBallSpeechText(ball, lang, useHinglish);
-            const ballFallback = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : ballSpoken;
-            speakCommentary(ballSpoken, lang, { ...getVoiceProsody(ball), fallbackText: ballFallback });
             if (overSummaryData) {
-              const spoken = buildOverSummarySpeechText(overSummaryData, lang, useHinglish);
-              const fallbackText = buildOverSummarySpeechText(overSummaryData, 'hi', true);
+              // Single compact utterance (ball 6 + exact over total) finishes before the next over starts at +2.5s
+              // so spoken score never lags behind or mismatches the live scoreboard.
+              const spoken = buildLiveOverEndSpeechText(ball, overSummaryData, lang, useHinglish);
+              const fallbackText = buildLiveOverEndSpeechText(ball, overSummaryData, 'hi', true);
               speakCommentary(spoken, lang, { rate: 1.18, pitch: 1.0, fallbackText });
+            } else {
+              const spoken = buildBallSpeechText(ball, lang, useHinglish);
+              const fallbackText = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : spoken;
+              speakCommentary(spoken, lang, { ...getVoiceProsody(ball), fallbackText });
             }
           }
         }
