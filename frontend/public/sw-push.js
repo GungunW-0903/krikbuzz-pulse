@@ -32,11 +32,12 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const link = event.notification.data?.url;
+  const targetUrl = new URL(!link || link === '/' ? '/#/scoreboard' : link, self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if ('focus' in client) return client.focus();
+        if (client.url === targetUrl) return client.focus();
       }
       return self.clients.openWindow(targetUrl);
     })

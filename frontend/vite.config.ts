@@ -46,7 +46,7 @@ export default defineConfig({
         clientsClaim: true,
         importScripts: ['/sw-push.js'],
         cleanupOutdatedCaches: true,
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         runtimeCaching: [
           {
             // Cache ONLY public read-only match snapshots — never personal routes or partial ?since= deltas.

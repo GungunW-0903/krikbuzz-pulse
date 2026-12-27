@@ -24,7 +24,7 @@ interface HeaderProps {
   voiceLang: VoiceLang;
   onChangeVoiceLang: (lang: VoiceLang) => void;
   onTogglePush: () => void;
-  onOpenEngineRoom: () => void;
+  onOpenEngineRoom?: () => void;
   onOpenAuth: () => void;
   onLogout: () => void;
 }
@@ -48,7 +48,7 @@ export function BroadcastHeader({
   return (
     <header className="masthead sticky top-0 z-30 border-b border-white/10 bg-[#050911]/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-        <PulseBrand />
+        <a className="brand-home" href="#/" aria-label="Krikbuzz Pulse home"><PulseBrand /></a>
 
         {/* Live Telemetry & Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2">
@@ -82,7 +82,7 @@ export function BroadcastHeader({
           </div>
 
           {/* Engine Room Drawer Trigger */}
-          <button
+          {onOpenEngineRoom && <button
             type="button"
             onClick={onOpenEngineRoom}
             className="flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:bg-emerald-500/10 hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
@@ -91,7 +91,7 @@ export function BroadcastHeader({
             <Activity className="h-3.5 w-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Engine Room</span>
             <kbd className="hidden lg:inline rounded bg-white/10 px-1 py-0.2 font-mono-num text-[10px] text-slate-400">E</kbd>
-          </button>
+          </button>}
 
           {/* Voice Commentary Toggle (OFF | EN | HI) */}
           <VoiceToggle value={voiceLang} onChange={onChangeVoiceLang} />

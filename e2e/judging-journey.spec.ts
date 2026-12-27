@@ -26,6 +26,7 @@ async function ensureDemoBall(request: APIRequestContext, token: string, count =
 
 test('scripted chase reconnects with chase equation and focused wicket delivery', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('link', { name: 'Scripted chase', exact: true }).click();
   await page.getByRole('button', { name: /Open scripted chase/i }).click();
   await expect(page).toHaveURL(/\?chase=chase-/);
   await expect(page.getByText('CONNECTED', { exact: false })).toBeVisible();
@@ -57,7 +58,7 @@ test('renders the score while the leaderboard is still loading', async ({ page }
     await route.fulfill({ json: { leaderboard: [] } });
   });
   try {
-    await page.goto('/');
+    await page.goto('/#/scoreboard');
     await expect(page.getByLabel('Live match scoreboard')).toBeVisible();
   } finally {
     release();
@@ -68,7 +69,7 @@ test('keeps match controls inside a narrow phone viewport', async ({ page, isMob
   test.skip(!isMobile, 'Phone layout check');
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto('/');
+    await page.goto('/#/scoreboard');
     await expect(page.getByLabel('Live match scoreboard')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const join = await page.getByRole('button', { name: 'Join match' }).boundingBox();
@@ -81,15 +82,10 @@ test('Ask citation works across tabs and handles match-cycle reset gracefully', 
   const token = await adminToken(request);
   await ensureDemoBall(request, token, 2);
 
-  await page.goto('/');
+  await page.goto('/#/scoreboard');
   await expect(page.getByText(/LIVE/i).first()).toBeVisible();
 
-  // Open Ask panel (mobile bottom nav vs desktop rail)
-  if (isMobile) {
-    await page.getByRole('button', { name: /Ask/i }).last().click();
-  } else {
-    await page.getByRole('button', { name: /Ask AI/i }).click();
-  }
+  await page.getByRole('link', { name: 'Ask AI', exact: true }).click();
 
   await page.getByRole('button', { name: 'Who is the top scorer?' }).click();
   const citeBtn = page.getByRole('button', { name: /Jump to delivery \d+/i }).first();
@@ -98,14 +94,8 @@ test('Ask citation works across tabs and handles match-cycle reset gracefully', 
   const citedSeq = Number(ariaLabel.match(/\d+/)?.[0]);
   expect(citedSeq).toBeGreaterThan(0);
 
-  // Switch away and back — Ask history must survive
-  if (isMobile) {
-    await page.getByRole('button', { name: /Chat/i }).last().click();
-    await page.getByRole('button', { name: /Ask/i }).last().click();
-  } else {
-    await page.getByRole('button', { name: /^Chat$/i }).click();
-    await page.getByRole('button', { name: /Ask AI/i }).click();
-  }
+  await page.getByRole('link', { name: 'Fan chat', exact: true }).click();
+  await page.getByRole('link', { name: 'Ask AI', exact: true }).click();
   await expect(page.getByText(/Q: Who is the top scorer\?/i)).toBeVisible();
 
   // Jump to cited delivery and verify focus
@@ -132,6 +122,7 @@ test('Ask citation works across tabs and handles match-cycle reset gracefully', 
       if (simBody.scoreboard && simBody.scoreboard.cycle > startCycle) break;
     }
 
+    await page.getByRole('link', { name: 'Ask AI', exact: true }).click();
     await expect(page.getByText('Previous cycle')).toBeVisible({ timeout: 15_000 });
     const oldCite = page.getByRole('button', { name: new RegExp(`Delivery ${citedSeq} from an earlier match cycle`) }).first();
     await expect(oldCite).toBeVisible();
@@ -142,7 +133,7 @@ test('Ask citation works across tabs and handles match-cycle reset gracefully', 
 
 test('keyboard navigation opens full scorecard and Engine Room cleanly', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Keyboard shortcuts target desktop view');
-  await page.goto('/');
+  await page.goto('/#/scoreboard');
   await expect(page.getByText(/LIVE/i).first()).toBeVisible();
 
   await page.getByRole('button', { name: /Full scorecard/i }).focus();
@@ -162,11 +153,11 @@ test('keyboard navigation opens full scorecard and Engine Room cleanly', async (
   await expect(engine).toBeHidden();
 });
 
-test('fan submits prediction and sees outcome after over settlement', async ({ page, request, isMobile }) => {
+test('fan submits prediction and sees outcome after over settlement', async ({ page, request }) => {
   const token = await adminToken(request);
   const email = `e2e-fan-${Date.now()}@test.local`;
 
-  await page.goto('/');
+  await page.goto('/#/scoreboard');
   await page.getByRole('button', { name: 'Join match' }).click();
   const dialog = page.getByRole('dialog', { name: 'Join the match.' });
   await dialog.getByLabel('Display Name').fill('E2E Fan');
@@ -175,11 +166,7 @@ test('fan submits prediction and sees outcome after over settlement', async ({ p
   await dialog.getByRole('button', { name: 'Create fan account' }).click();
   await expect(dialog).toBeHidden();
 
-  if (isMobile) {
-    await page.getByRole('button', { name: /Predict/i }).last().click();
-  } else {
-    await page.getByRole('button', { name: /^Predict$/i }).click();
-  }
+  await page.getByRole('link', { name: 'Predictions', exact: true }).click();
 
   // Ensure a predictable over exists
   const snap = ((await (await request.get(`${API_BASE}/api/matches/demo`)).json()) as {
@@ -191,7 +178,6 @@ test('fan submits prediction and sees outcome after over settlement', async ({ p
       data: { event: 'dot', count: 6 },
     });
     await page.reload();
-    if (isMobile) await page.getByRole('button', { name: /Predict/i }).last().click();
   }
 
   await page.getByRole('button', { name: /0–5/i }).click();
@@ -217,7 +203,7 @@ test('fan submits prediction and sees outcome after over settlement', async ({ p
 });
 
 test('offline reload restores the scorecard and reconnects', async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/#/scoreboard');
   const board = page.getByLabel('Live match scoreboard');
   await expect(board).toBeVisible();
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
@@ -250,7 +236,7 @@ test('fan signs in and sees accepted and moderated chat feedback', async ({ page
   expect((await request.post(`${API_BASE}/api/auth/signup`, { data: {
     name: 'Chat Fan', email, password: 'TestPassword123',
   } })).status()).toBe(201);
-  await page.goto('/');
+  await page.goto('/#/scoreboard');
   await page.getByRole('button', { name: 'Join match' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -258,7 +244,7 @@ test('fan signs in and sees accepted and moderated chat feedback', async ({ page
   await dialog.getByLabel('Password', { exact: true }).fill('TestPassword123');
   await dialog.locator('form').getByRole('button', { name: 'Sign in' }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: /^Chat$/i }).last().click();
+  await page.getByRole('link', { name: 'Fan chat', exact: true }).click();
   const input = page.getByLabel('Fan chat message');
   const message = `Well played ${Date.now()}`;
   await input.fill(message);
@@ -275,8 +261,40 @@ test('restores the alert bell from a browser subscription on reload', async ({ p
       value: async () => ({ endpoint: 'https://example.invalid/test-subscription' }),
     });
   });
-  await page.goto('/');
+  await page.goto('/#/scoreboard');
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await page.reload();
   await expect(page.getByRole('button', { name: 'Disable wicket push alerts' })).toBeVisible();
+});
+
+test('feature cards open individual pages and support browser history', async ({ page }) => {
+  await page.goto('/');
+  const grid = page.locator('.feature-grid');
+  await page.getByRole('button', { name: 'Explore features' }).click();
+  await expect(page.getByRole('heading', { name: 'Match centre.' })).toBeFocused();
+  await page.getByRole('button', { name: 'Fan zone' }).click();
+  await expect(grid.getByRole('link')).toHaveCount(3);
+  await page.getByRole('button', { name: 'All features' }).click();
+  const links = await grid.getByRole('link').evaluateAll(items =>
+    items.map(item => ({ title: item.getAttribute('aria-label')!, href: item.getAttribute('href')! })));
+  expect(links).toHaveLength(8);
+  for (const { title, href } of links) {
+    await grid.getByRole('link', { name: title, exact: true }).click();
+    await expect(page).toHaveURL(url => url.hash === href);
+    await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+    if (href !== '#/scoreboard') await expect(page.getByLabel('Live match scoreboard')).toHaveCount(0);
+    if (href === '#/charts') {
+      await expect(page.getByLabel('Win probability by delivery')).toBeVisible();
+      await page.getByRole('button', { name: 'Overs', exact: true }).click();
+      await expect(page.getByText(/Runs per over/)).toBeVisible();
+      await page.getByRole('button', { name: 'Scorecard', exact: true }).click();
+      await expect(page.getByRole('columnheader', { name: 'Batter' }).first()).toBeVisible();
+    }
+    await expect(grid).toHaveCount(0);
+    await page.goBack();
+    await expect(grid).toBeVisible();
+  }
+  await page.goForward();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Refresh telemetry' })).toBeVisible();
 });

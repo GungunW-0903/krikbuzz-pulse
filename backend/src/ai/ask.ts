@@ -127,18 +127,18 @@ export async function answerMatchQuestion(
     toolResult = toolPlayerStats(scoreboard, cycleBalls, mentionedPlayer);
   } else if (/\b(who is batting|currently batting|on strike|at the crease|who is bowling|current bowler|current batter|who'?s batting|who'?s bowling)\b/i.test(qLower)) {
     toolResult = toolCurrentCrease(scoreboard, cycleBalls);
-  } else if (/\b(fours|sixes|boundaries|extras|how many 4s|how many 6s)\b/i.test(qLower)) {
+  } else if (/\b(fours?|sixes|boundaries|boundary|extras?|how many 4s|how many 6s)\b/i.test(qLower)) {
     toolResult = toolBoundariesAndExtras(scoreboard, cycleBalls);
-  } else if (/\b(top scorer|highest scorer|most runs|leading scorer|orange cap|who is leading.*bat|batting leader)\b/i.test(qLower)) {
+  } else if (/\b(top scorers?|highest scorers?|most runs|leading scorers?|orange cap|who is leading.*bat|batting leader)\b/i.test(qLower)) {
     toolResult = toolTopScorers(scoreboard, cycleBalls);
-  } else if (/\b(best bowler|top bowler|most wickets|leading wicket|purple cap|bowling leader|who took the most)\b/i.test(qLower)) {
+  } else if (/\b(best bowlers?|top bowlers?|most wickets|leading wicket[- ]?takers?|purple cap|bowling leader|who took the most)\b/i.test(qLower)) {
     toolResult = toolTopBowlers(scoreboard, cycleBalls);
-  } else if (/\b(wicket|out|dismissed|fall of wicket|who got out|fow)\b/i.test(qLower)) {
+  } else if (/\b(wickets?|out|dismissed|dismissals?|fall of wickets?|who got out|fow)\b/i.test(qLower)) {
     toolResult = toolWickets(scoreboard, cycleBalls);
   } else if (/\b(last over|this over|current over|over breakdown|previous over)\b/i.test(qLower)) {
     const previous = /\b(last|previous) over\b/i.test(qLower);
     toolResult = toolOverBreakdown(scoreboard, cycleBalls, previous ? 'previous' : undefined);
-  } else if (/\b(partnership|stand)\b/i.test(qLower)) {
+  } else if (/\b(partnerships?|stand)\b/i.test(qLower)) {
     toolResult = toolPartnerships(scoreboard, cycleBalls);
   } else if (/\b(turning point|what changed|changed the match|changed the game|shifted|momentum|biggest swing|game changer|key moment|decisive moment|crucial ball)\b/i.test(qLower)) {
     toolResult = toolTurningPoint(scoreboard, cycleBalls);

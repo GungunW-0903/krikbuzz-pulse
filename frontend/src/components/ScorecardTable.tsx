@@ -1,3 +1,4 @@
+import { UserRound } from 'lucide-react';
 import type { InningsCard } from '../types';
 
 export function ScorecardTable({ card }: { card: InningsCard }) {
@@ -28,7 +29,7 @@ export function ScorecardTable({ card }: { card: InningsCard }) {
             <tr key={b.name} className={b.onStrike ? 'bg-emerald-500/[0.06]' : ''}>
               <td className="py-1.5 pr-2">
                 <div className={`font-medium ${b.out ? 'text-slate-400' : 'text-slate-100'}`}>
-                  {b.name}{b.onStrike && <span className="ml-0.5 text-emerald-400">*</span>}
+                  <UserRound size={13} aria-hidden="true" className="scorecard-person" />{b.name}{b.onStrike && <span className="ml-0.5 text-emerald-400">*</span>}
                 </div>
                 <div className="text-[9px] text-slate-500">{b.out ? b.dismissal : 'not out'}</div>
               </td>
@@ -56,7 +57,7 @@ export function ScorecardTable({ card }: { card: InningsCard }) {
           <tbody className="divide-y divide-white/[0.04]">
             {card.bowlers.map((bw) => (
               <tr key={bw.name}>
-                <td className="py-1 pr-2 font-medium text-slate-200">{bw.name}</td>
+                <td className="py-1 pr-2 font-medium text-slate-200"><UserRound size={13} aria-hidden="true" className="scorecard-person" />{bw.name}</td>
                 <td className="py-1 px-1 text-right font-mono-num text-slate-400">{bw.oversDisplay}</td>
                 <td className="py-1 px-1 text-right font-mono-num text-slate-300">{bw.runs}</td>
                 <td className="py-1 px-1 text-right font-mono-num font-bold text-red-400">{bw.wickets}</td>

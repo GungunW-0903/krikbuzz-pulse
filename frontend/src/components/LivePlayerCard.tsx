@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { MatchIcon } from './MatchIcon';
-import { ArrowUpRight, X } from 'lucide-react';
+import { ArrowUpRight, UserRound, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type { MatchScoreboard } from '../types';
 import { ScorecardTable } from './ScorecardTable';
@@ -30,18 +30,19 @@ export function LivePlayerCard({ scoreboard }: { scoreboard: MatchScoreboard }) 
             <tbody>{[striker, nonStriker].map((batter, index) => (
               <tr key={index} className={index === 0 ? 'on-strike' : ''}>
                 <th scope="row">
+                  <div className="player-identity"><span className="player-avatar"><UserRound size={17} /></span><div>
                   <span className="player-role">{index === 0 ? 'On strike' : 'Non-striker'}</span>
                   <motion.span className="player-name" key={batter?.name} initial={{ opacity: .6 }} animate={{ opacity: 1 }}>
                     {batter?.name ?? 'Awaiting batter'}
-                  </motion.span>
+                  </motion.span></div></div>
                 </th>
                 <td>{batter?.runs ?? '—'}</td><td>{batter?.balls ?? '—'}</td>
               </tr>
             ))}</tbody>
           </table>
           <div className="bowler-line">
-            <div><span className="player-role"><MatchIcon name="ball" size={15} /> Bowling · {bowlTeam}</span>
-              <strong className="player-name">{currentBowler?.name ?? 'Awaiting bowler'}</strong>
+            <div className="player-identity"><span className="player-avatar"><UserRound size={17} /></span><div><span className="player-role"><MatchIcon name="ball" size={15} /> Bowling · {bowlTeam}</span>
+              <strong className="player-name">{currentBowler?.name ?? 'Awaiting bowler'}</strong></div>
             </div>
             {currentBowler && <div className="bowler-figures">
               <strong aria-label={currentBowler.wickets + ' wickets for ' + currentBowler.runs + ' runs'}>

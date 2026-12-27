@@ -119,6 +119,12 @@ describe('Grounded answers', () => {
     expect(boundaryRes.toolsUsed).toEqual(['get_boundaries_and_extras']);
     expect(boundaryRes.answer).toContain('3 fours and 1 six');
     expect(boundaryRes.answer).toContain('2 extras');
+
+    const wicketsRes = await answerMatchQuestion('Summary of wickets fallen', richBoard, [
+      { seq: 4, innings: 1, over: 1, oversDisplay: '0.4', striker: 'Rohit Sharma', bowler: 'Pat Cummins', isWicket: true, wicketKind: 'bowled', dismissed: 'Rohit Sharma', inningsRuns: 5, inningsWickets: 1 } as BallEvent,
+    ]);
+    expect(wicketsRes.toolsUsed).toEqual(['get_wickets']);
+    expect(wicketsRes.answer).toContain('1 wicket fallen');
   });
 });
 

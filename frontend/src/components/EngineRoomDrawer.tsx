@@ -5,6 +5,7 @@ import type { ChaosReplayReport, TelemetrySnapshot } from '../types';
 
 interface EngineRoomDrawerProps {
   open: boolean;
+  inline?: boolean;
   matchId: string;
   instanceId?: string;
   lastE2eMs?: number | null;
@@ -18,6 +19,7 @@ interface EngineRoomDrawerProps {
 
 export function EngineRoomDrawer({
   open,
+  inline = false,
   matchId,
   instanceId,
   lastE2eMs,
@@ -56,12 +58,11 @@ export function EngineRoomDrawer({
     const el = dialog.current;
     el?.showModal();
     return () => el?.close();
-  }, [open]);
+  }, [open, inline]);
   if (!open) return null;
 
-  return (
-    <dialog ref={dialog} onCancel={onClose} className="engine-drawer" aria-label="Engine Room">
-      <div className="relative flex h-full w-full max-w-md flex-col border-l border-white/12 bg-[#070D18] shadow-2xl">
+  const content = (
+      <div className={inline ? 'engine-page' : 'relative flex h-full w-full max-w-md flex-col border-l border-white/12 bg-[#070D18] shadow-2xl'}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -71,7 +72,7 @@ export function EngineRoomDrawer({
                 Engine Room
               </h2>
               <p className="text-[10px] font-mono-num text-slate-400">
-                Live match telemetry · Press Esc to close
+                Live match telemetry{!inline && ' · Press Esc to close'}
               </p>
             </div>
           </div>
@@ -84,14 +85,14 @@ export function EngineRoomDrawer({
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button
+            {!inline && <button
               type="button"
               onClick={onClose}
               className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:text-white"
               aria-label="Close Engine Room"
             >
               <X className="h-4 w-4" />
-            </button>
+            </button>}
           </div>
         </div>
 
@@ -202,7 +203,7 @@ export function EngineRoomDrawer({
                     <span className="font-mono-num">seq #{telemetry.lastSeq ?? 0}</span>
                     {NODE_SWITCHER_ENABLED && (
                       <a
-                        href={`?node=${(telemetry.instanceId ?? instanceId) === 'api-2' ? 'api-1' : 'api-2'}`}
+                        href={`?node=${(telemetry.instanceId ?? instanceId) === 'api-2' ? 'api-1' : 'api-2'}#/engine`}
                         target="_blank"
                         rel="noreferrer"
                         className="text-emerald-300 underline underline-offset-2 hover:text-emerald-200"
@@ -291,6 +292,7 @@ export function EngineRoomDrawer({
           )}
         </div>
       </div>
-    </dialog>
   );
+  if (inline) return content;
+  return <dialog ref={dialog} onCancel={onClose} className="engine-drawer" aria-label="Engine Room">{content}</dialog>;
 }

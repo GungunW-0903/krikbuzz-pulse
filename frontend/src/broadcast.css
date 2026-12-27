@@ -142,7 +142,7 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
   .pulse-edition { font-size: 7px }
   .masthead > div > div:first-child { gap: 4px; min-width: 0 }
   .masthead [aria-live] { font-size: 9px; padding: 4px 6px; gap: 4px }
-  main { padding-top: 12px }
+  .match-page { padding-top: 12px }
   .score { width: 100% }
   .score-body { padding-top: 8px }
   .score h1 { font-size: 61px }

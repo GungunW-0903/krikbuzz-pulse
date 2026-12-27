@@ -54,7 +54,7 @@ export function ChaseDemo({ room, observer, live, finished, busy, onMiss }: Prop
       {room && !observer && !finished && <button onClick={onMiss} disabled={!live || busy}>
         {busy ? 'Missing the over…' : 'Miss an over'}
       </button>}
-      {room && <a href={window.location.pathname}>Back to match centre</a>}
+      {room && <a href={window.location.pathname + '#/scoreboard'}>Back to match centre</a>}
     </div>
     {room && !observer && <div id="observer-qr" className="observer-qr" hidden={!showCode}>
       {showCode && <>

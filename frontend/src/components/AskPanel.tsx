@@ -1,5 +1,6 @@
 import { CheckCircle2, Mic, MicOff, Send, ShieldAlert, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAskVoice } from '../lib/useAskVoice';
 import { api } from '../lib/api';
 import type { AskResponse } from '../types';
 
@@ -27,102 +28,70 @@ const QUICK_PROMPTS = [
   'What is the weather in Mumbai?', // Intentional out-of-scope refusal demo chip!
 ];
 
-interface SpeechRecLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
 export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddEntry, onJumpToSeq }: AskPanelProps) {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [speakReplies, setSpeakReplies] = useState(false);
+  const voice = useAskVoice();
+  const [speakReplies, setSpeakReplies] = useState(() => {
+    try { return localStorage.getItem('krikbuzz_ask_spoken_replies') === 'on'; }
+    catch { return false; }
+  });
+  const autoRead = useRef(speakReplies);
+  const pending = useRef(false);
+  const mounted = useRef(true);
   const [error, setError] = useState<string | null>(null);
-  const recRef = useRef<SpeechRecLike | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  function toggleReplies() {
+    const enabled = !autoRead.current;
+    autoRead.current = enabled;
+    setSpeakReplies(enabled);
+    if (!enabled && voice.speakingId !== null) voice.stop();
+    try { localStorage.setItem('krikbuzz_ask_spoken_replies', enabled ? 'on' : 'off'); }
+    catch { /* This session still uses the selected preference. */ }
+  }
 
   async function submitQuestion(rawQ: string) {
     const q = rawQ.trim();
-    if (!q || busy) return;
+    if (!q || pending.current) return;
+    pending.current = true;
+    voice.stop();
+    voice.clearNotice();
     setBusy(true);
     setError(null);
     try {
       const response = await api.askMatch(matchId, q);
-      onAddEntry({ id: Date.now(), cycle: currentCycle, question: q, response });
+      const id = Date.now();
+      onAddEntry({ id, cycle: currentCycle, question: q, response });
+      if (!mounted.current) return;
       setQuestion('');
-
-      if (speakReplies && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(response.answer);
-        utter.lang = 'en-IN';
-        utter.rate = 1.05;
-        window.speechSynthesis.speak(utter);
-      }
+      if (autoRead.current) voice.read(id, response.answer);
     } catch {
-      setError('Unable to reach AI analyst right now.');
+      if (mounted.current) setError('Unable to reach the match analyst. Please try again.');
     } finally {
-      setBusy(false);
+      pending.current = false;
+      if (mounted.current) setBusy(false);
     }
-  }
-
-  function toggleVoice() {
-    const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecLike;
-      webkitSpeechRecognition?: new () => SpeechRecLike;
-    };
-    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    if (!Ctor) {
-      setError('Voice input requires Chrome / Edge (Web Speech API).');
-      return;
-    }
-
-    if (listening && recRef.current) {
-      recRef.current.stop();
-      setListening(false);
-      return;
-    }
-
-    const rec = new Ctor();
-    rec.lang = 'en-IN';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (ev) => {
-      const transcript = ev.results[0]?.[0]?.transcript ?? '';
-      if (transcript) {
-        setQuestion(transcript);
-        void submitQuestion(transcript);
-      }
-    };
-    rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
-    recRef.current = rec;
-    setError(null);
-    setListening(true);
-    rec.start();
   }
 
   return (
-    <div className="studio-panel rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
+    <div className="ask-studio studio-panel rounded-2xl flex flex-col flex-1 min-h-0 overflow-hidden">
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-2">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="h-4 w-4 text-purple-400 shrink-0" />
+          <span className="analyst-mark"><Sparkles size={19} /></span>
           <h2 className="font-display text-lg font-bold tracking-wide text-white uppercase truncate">
             Ask the Match
           </h2>
-          <span className="hidden sm:inline text-[9px] font-mono-num text-emerald-400 bg-emerald-500/10 rounded px-1.5 py-0.5 shrink-0">
-            VERIFIER v2
-          </span>
         </div>
 
         <button
           type="button"
-          onClick={() => setSpeakReplies((v) => !v)}
-          className={`rounded-lg p-1.5 transition ${
+          onClick={toggleReplies}
+          aria-pressed={speakReplies}
+          className={`ask-speaker rounded-lg p-1.5 transition ${
             speakReplies
               ? 'bg-purple-500/20 text-purple-200'
               : 'text-slate-400 hover:bg-white/[0.06] hover:text-white'
@@ -130,7 +99,7 @@ export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddE
           title={speakReplies ? 'Spoken replies ON' : 'Toggle spoken replies (Web Speech)'}
           aria-label="Toggle spoken replies"
         >
-          {speakReplies ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          {speakReplies ? <Volume2 size={16} /> : <VolumeX size={16} />} Spoken replies
         </button>
       </div>
 
@@ -162,22 +131,32 @@ export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddE
             id="ask-input" aria-label="Ask a match question"
             type="text"
             value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder='Ask stats from DB (press "/" to focus)…'
-            className="flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-purple-400/60 focus:outline-none"
+            onChange={(e) => {
+              if (voice.listening) voice.stop();
+              setQuestion(e.target.value);
+            }}
+            readOnly={busy}
+            placeholder="Ask about this match…"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-purple-400/60 focus:outline-none"
           />
           <button
             type="button"
-            onClick={toggleVoice}
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              voice.listen(setQuestion, text => void submitQuestion(text));
+            }}
+            aria-pressed={voice.listening}
             className={`flex items-center justify-center rounded-xl border px-2.5 py-2 transition ${
-              listening
-                ? 'border-red-400 bg-red-500/20 text-red-200 animate-pulse'
+              voice.listening
+                ? 'border-red-400 bg-red-500/20 text-red-200'
                 : 'border-white/10 bg-white/[0.04] text-slate-200 hover:bg-purple-500/20'
             }`}
             title="Voice Ask the Match (en-IN)"
-            aria-label="Voice Ask the Match"
+            aria-label={voice.listening ? 'Finish voice question' : 'Voice Ask the Match'}
           >
-            {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            {voice.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            <span className="ml-1.5 hidden sm:inline text-xs font-bold">{voice.listening ? 'Finish' : 'Speak'}</span>
           </button>
           <button
             type="submit"
@@ -189,8 +168,13 @@ export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddE
           </button>
         </form>
 
+        {(voice.listening || voice.speakingId !== null || busy || voice.notice) && <div role="status" className="ask-voice-status">
+          {(voice.listening || voice.speakingId !== null) && <span className="voice-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+          {voice.listening ? 'Listening. Pause to send, or tap the mic to finish.'
+            : busy ? 'Checking the match record…' : voice.speakingId !== null ? 'Reading your answer aloud…' : voice.notice}
+        </div>}
         {error && (
-          <div className="rounded-lg bg-red-500/15 px-3 py-1.5 text-[11px] text-red-200">
+          <div role="alert" className="rounded-lg bg-red-500/15 px-3 py-1.5 text-[11px] text-red-200">
             {error}
           </div>
         )}
@@ -199,7 +183,7 @@ export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddE
         <div aria-live="polite" className="flex-1 min-h-[100px] space-y-2 overflow-y-auto pr-1 scroll-thin">
           {history.length === 0 ? (
             <p className="text-[11px] text-slate-500 pt-2">
-              Tap a quick prompt or use the mic to query verified match data — out-of-scope questions are refused honestly.
+              Ask about a batter, a wicket or a turning point. Open a cited delivery to see the ball behind the answer.
             </p>
           ) : (
             history.map((item) => {
@@ -216,6 +200,11 @@ export function AskPanel({ matchId, currentCycle, availableSeqs, history, onAddE
                 </div>
                 <p className="leading-relaxed text-slate-100">{item.response.answer}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <button type="button" className="answer-read" disabled={busy || voice.listening}
+                    aria-pressed={voice.speakingId === item.id}
+                    onClick={() => voice.speakingId === item.id ? voice.stop() : voice.read(item.id, item.response.answer)}>
+                    <Volume2 size={13} />{voice.speakingId === item.id ? 'Stop reading' : 'Read aloud'}
+                  </button>
                   {item.response.refused ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                       <ShieldAlert className="h-3 w-3" />

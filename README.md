@@ -5,9 +5,32 @@
 
 [Open the live match centre](https://krikbuzz-pulse.wadhwagungun09.workers.dev) · [Watch / download guest demo (WebM)](https://github.com/GungunW-0903/krikbuzz-pulse/raw/main/docs/media/miss-an-over.webm) · [View the mobile scorecard](docs/media/mobile-scorecard.png)
 
+## Explore Matchday locally
+
+Open the frontend at `http://localhost:5173` after starting it with the setup below. **Open scoreboard** follows the current simulated match. **Explore features** moves to the eight feature cards. Each card opens its own shareable URL, and the browser Back button returns to the directory. **Replay delivery** repeats the illustrated shot. The interface respects the device’s reduced-motion preference.
+
+| Feature | Local route | Try it |
+| --- | --- | --- |
+| Live scoreboard | `/#/scoreboard` | Find the highlighted striker, open the full scorecard or select a recent delivery. |
+| Ball-by-ball | `/#/feed` | Follow deliveries and read their commentary. |
+| Match analysis | `/#/charts` | Compare runs per over or select a point on the win-probability chart. |
+| Predictions | `/#/predict` | Sign in, predict the next over and check the leaderboard after settlement. |
+| Fan chat | `/#/chat` | Sign in to send a message to the match room. |
+| Ask AI | `/#/ask` | Ask a question by voice or text, hear the answer and open a cited ball. |
+| Scripted chase | `/#/chase` | Play a repeatable chase as a guest, with an optional second-screen observer. |
+| Engine Room | `/#/engine` | Inspect match telemetry and run the eight-second reconnect experiment. |
+
+### Ask a question by voice
+
+1. Open **Ask AI** and enable **Spoken replies** if you want answers read automatically. The browser remembers that preference. The **EN / HI** control in the match header selects the language of live delivery commentary.
+2. Tap the microphone, allow access and ask “Who is the top scorer?” Watch the transcript as you speak. Pause after the question to send it or tap the microphone again to finish.
+3. Use **Read aloud** to replay any answer and **Stop reading** to end playback. During dictation and answer playback, incoming deliveries continue updating the screen while their spoken callouts wait for the next live delivery.
+
+Voice input uses the browser’s English speech recognition and requires microphone access on HTTPS or localhost. If recognition stops early, the field keeps the words received so you can edit and send them. On a device without speech recognition, use a quick prompt or type. If audio playback is blocked, select **Read aloud** directly. [Browser speech recognition support](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition)
+
 ## Try the chase as a guest
 
-1. Choose **Open scripted chase**. The regular match continues in its own room.
+1. In the Matchday directory, select **Scripted chase**, then **Open scripted chase**. The regular match continues in its own room.
 2. Choose **Open live observer** in a second tab. Builds with **Watch on my phone** also show a QR code for the same observer. Keep that screen connected.
 3. On the first screen, choose **Miss an over**. Compare **23 off 12** with **15 off six** on reconnect, then choose **View wicket #7**. The observer and returning fan both show **8/1**.
 

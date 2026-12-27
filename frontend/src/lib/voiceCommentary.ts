@@ -6,6 +6,7 @@ const STORAGE_KEY = 'krikbuzz_voice_lang';
 
 // Keep strong references so Chromium does not GC utterances mid-speech.
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let askAudioOwner: symbol | null = null;
 let speakTimer: ReturnType<typeof setTimeout> | null = null;
 let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
 // Prevent the next over's first delivery from cutting off an active end-of-over recap.
@@ -296,6 +297,7 @@ function clearTimers(): void {
 }
 
 export function stopSpeech(): void {
+  if (askAudioOwner) return;
   clearTimers();
   protectedUntil = 0;
   activeUtterance = null;
@@ -305,6 +307,22 @@ export function stopSpeech(): void {
   } catch {
     // ignore browser speech errors
   }
+}
+
+// The microphone and the analyst share the device with the live broadcast.
+export function reserveAskAudio(): () => void {
+  stopSpeech();
+  const owner = Symbol();
+  askAudioOwner = owner;
+  return () => {
+    if (askAudioOwner === owner) askAudioOwner = null;
+  };
+}
+
+export function englishAnswerVoice(): SpeechSynthesisVoice | null {
+  const english = refreshVoices().filter(voice => voice.lang.toLowerCase().startsWith('en') && !failedVoices.has(voice.name));
+  const order = ['en-in', 'en-gb', 'en-us'];
+  return pickFromPool(english.filter(isLocalVoice), order) ?? pickFromPool(english, order);
 }
 
 export function shouldUseRomanizedHindi(): boolean {
@@ -324,6 +342,7 @@ export function speakCommentary(
     attempt?: number;
   }
 ): boolean {
+  if (askAudioOwner) return true;
   if (!isSpeechSupported() || !text.trim()) return false;
   try {
     const synth = window.speechSynthesis;
@@ -361,6 +380,7 @@ export function speakCommentary(
 
         let started = false;
         utter.onstart = () => {
+          if (activeUtterance !== utter) return;
           started = true;
           if (watchdogTimer !== null) {
             clearTimeout(watchdogTimer);
@@ -369,6 +389,7 @@ export function speakCommentary(
           console.info('[voice] started:', voice?.name ?? utter.lang, '|', text);
         };
         utter.onend = () => {
+          if (activeUtterance !== utter) return;
           if (watchdogTimer !== null) {
             clearTimeout(watchdogTimer);
             watchdogTimer = null;
@@ -379,6 +400,7 @@ export function speakCommentary(
           }
         };
         utter.onerror = (ev) => {
+          if (activeUtterance !== utter) return;
           if (watchdogTimer !== null) {
             clearTimeout(watchdogTimer);
             watchdogTimer = null;
