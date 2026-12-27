@@ -31,8 +31,8 @@ interface SpeakOptions {
   attempt?: number;
 }
 
-// Strict short FIFO queue so consecutive balls stay in exact order without drifting behind the live score.
-const MAX_SPEECH_QUEUE = 3;
+// Keep at most 1 pending delivery so audio never lags multiple balls behind the visible scoreboard.
+const MAX_SPEECH_QUEUE = 1;
 const speechQueue: QueuedSpeech[] = [];
 
 export function loadVoiceLang(): VoiceLang {

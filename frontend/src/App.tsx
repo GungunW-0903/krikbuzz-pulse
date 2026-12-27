@@ -410,6 +410,7 @@ export function App() {
         });
 
         // Trigger kinetic broadcast flash animation for every live delivery (strictly grounded facts!)
+        let overSummaryData: OverCompleteSummary | null = null;
         if (!replayed && !catchingUp) {
           const sLast = ball.striker.split(' ').slice(-1)[0];
           const bLast = ball.bowler.split(' ').slice(-1)[0];
@@ -467,7 +468,7 @@ export function App() {
 
           const completedOver = ball.isLegal && ball.legalBalls > 0 && ball.legalBalls % 6 === 0;
           const snapForOver = msg.scoreboard as MatchScoreboard | undefined;
-          let overSummaryData: OverCompleteSummary | null = null;
+          let overSummaryDataLocal: OverCompleteSummary | null = null;
           if (completedOver && snapForOver?.inningsCards) {
             const card = snapForOver.inningsCards.find((c) => c.innings === ball.innings);
             const overRow = card?.overs.find((o) => o.over === ball.over);
@@ -475,7 +476,7 @@ export function App() {
             const creaseBatters = [snapForOver.striker, snapForOver.nonStriker].filter(
               (b): b is NonNullable<MatchScoreboard['striker']> => Boolean(b)
             );
-            overSummaryData = {
+            overSummaryDataLocal = {
               id: `${ball.cycle}-${ball.innings}-${ball.over}-${ball.seq}`,
               over: ball.over,
               innings: ball.innings,
@@ -491,23 +492,8 @@ export function App() {
               batters: creaseBatters,
               bowler: finishingBowler,
             };
-            setOverSummary(overSummaryData);
-          }
-
-          if (voiceLangRef.current !== 'off') {
-            const lang = voiceLangRef.current;
-            const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
-            if (overSummaryData) {
-              // Single compact utterance (ball 6 + exact over total) finishes before the next over starts at +2.5s
-              // so spoken score never lags behind or mismatches the live scoreboard.
-              const spoken = buildLiveOverEndSpeechText(ball, overSummaryData, lang, useHinglish);
-              const fallbackText = buildLiveOverEndSpeechText(ball, overSummaryData, 'hi', true);
-              speakCommentary(spoken, lang, { rate: 1.18, pitch: 1.0, fallbackText });
-            } else {
-              const spoken = buildBallSpeechText(ball, lang, useHinglish);
-              const fallbackText = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : spoken;
-              speakCommentary(spoken, lang, { ...getVoiceProsody(ball), fallbackText });
-            }
+            overSummaryData = overSummaryDataLocal;
+            setOverSummary(overSummaryDataLocal);
           }
         }
 
@@ -521,6 +507,30 @@ export function App() {
             void api.getMatch(MATCH_ID).then(({ match }) =>
               setScoreboard(prev => prev && prev.lastSeq > match.lastSeq ? prev : match)
             ).catch(() => {});
+          }
+        }
+
+        // Trigger voice AFTER updating scoreboard & balls state so the delivery is visible on screen first.
+        if (!replayed && !catchingUp && voiceLangRef.current !== 'off') {
+          const lang = voiceLangRef.current;
+          const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
+          if (overSummaryData) {
+            const spoken = buildLiveOverEndSpeechText(ball, overSummaryData, lang, useHinglish);
+            const fallbackText = buildLiveOverEndSpeechText(ball, overSummaryData, 'hi', true);
+            window.setTimeout(() => {
+              if (voiceLangRef.current === lang) {
+                speakCommentary(spoken, lang, { rate: 1.2, pitch: 1.0, fallbackText });
+              }
+            }, 220);
+          } else {
+            const spoken = buildBallSpeechText(ball, lang, useHinglish);
+            const fallbackText = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : spoken;
+            const prosody = getVoiceProsody(ball);
+            window.setTimeout(() => {
+              if (voiceLangRef.current === lang) {
+                speakCommentary(spoken, lang, { ...prosody, fallbackText });
+              }
+            }, 220);
           }
         }
         return;
