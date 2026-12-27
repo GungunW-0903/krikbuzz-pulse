@@ -17,7 +17,7 @@ services:
       - key: ENABLE_SIMULATOR
         value: "true"
       - key: SIMULATOR_INTERVAL_MS
-        value: "3000"
+        value: "2500"
       - key: MAX_OVERS_PER_INNINGS
         value: "5"
       - key: GEMINI_MODEL

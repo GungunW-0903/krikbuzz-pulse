@@ -25,7 +25,7 @@ const envSchema = z
       .optional()
       .default('true')
       .transform((v) => v.toLowerCase() !== 'false' && v !== '0'),
-    SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(3000),
+    SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(1000).max(3000).default(2500),
     // Keep a rolling window of demo deliveries so free-tier Postgres never fills up (0 = disable pruning).
     BALL_RETENTION_MAX: z.coerce.number().int().min(0).default(25_000),
     MAX_OVERS_PER_INNINGS: z.coerce.number().int().min(2).max(20).default(5),
