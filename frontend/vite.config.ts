@@ -46,8 +46,35 @@ export default defineConfig({
         clientsClaim: true,
         importScripts: ['/sw-push.js'],
         cleanupOutdatedCaches: true,
+        navigateFallback: null,
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         runtimeCaching: [
+          {
+            // Fetch fresh HTML first when online so new deploys show immediately instead of
+            // serving stale precached index.html. Falls back to cached/precached shell offline.
+            urlPattern: ({ url, request }) =>
+              request.mode === 'navigate' &&
+              !url.pathname.startsWith('/api/') &&
+              url.pathname !== '/api' &&
+              !url.pathname.startsWith('/ws/') &&
+              url.pathname !== '/ws',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'krikbuzz-html-v1',
+              networkTimeoutSeconds: 3,
+              expiration: {
+                maxEntries: 5,
+                maxAgeSeconds: 60 * 60 * 24,
+              },
+              plugins: [
+                {
+                  handlerDidError: async () =>
+                    (await caches.match('/index.html', { ignoreSearch: true })) ||
+                    (await caches.match('/', { ignoreSearch: true })),
+                },
+              ],
+            },
+          },
           {
             // Cache ONLY public read-only match snapshots — never personal routes or partial ?since= deltas.
             urlPattern: ({ url, request }) => {
