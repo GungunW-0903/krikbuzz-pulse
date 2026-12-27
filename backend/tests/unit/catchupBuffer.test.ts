@@ -102,4 +102,20 @@ describe('Two-Phase CatchUpBuffer (M3 signature invariant)', () => {
 
     expect(events).toEqual(['ball:30', 'ball:31']);
   });
+
+  it('advances cursor cleanly when older completed cycles were pruned', () => {
+    const events: number[] = [];
+    const buf = new CatchUpBuffer(0, (raw) => {
+      const msg = JSON.parse(raw) as ServerWsMessage;
+      if (msg.type === 'ball') events.push(msg.seq);
+    });
+
+    expect(buf.skipPrunedRange(1)).toBe(false); // unpruned history stays at 0
+    expect(buf.skipPrunedRange(501)).toBe(true);
+    expect(buf.lastSeq).toBe(500);
+
+    buf.replayFromDb([ballFrame(501), ballFrame(502)]);
+    buf.flushToLive();
+    expect(events).toEqual([501, 502]);
+  });
 });

@@ -1,7 +1,10 @@
+import { env } from '../config/env.js';
+import { DEMO_MATCH_ID } from '../domain/teams.js';
 import { prisma } from '../lib/prisma.js';
 import { logWarn } from '../lib/logger.js';
 import { hasActiveClusterWsClients } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
+import { pruneOldBalls } from '../services/matchService.js';
 import { broadcastMatchEvent } from '../realtime/wsHub.js';
 import type { BallEvent } from '../domain/types.js';
 import { callGemini } from './gemini.js';
@@ -57,6 +60,10 @@ async function pruneCompletedJobs() {
   await prisma.match.deleteMany({
     where: { id: { startsWith: 'chase-' }, createdAt: { lt: oneDayAgo } },
   });
+  // Only the simulator leader prunes rolling demo balls so sibling nodes don't race.
+  if (env.ENABLE_SIMULATOR) {
+    await pruneOldBalls(DEMO_MATCH_ID, env.BALL_RETENTION_MAX);
+  }
 }
 
 async function generateBallCommentary(ball: {
