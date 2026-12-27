@@ -9,12 +9,32 @@ let activeUtterance: SpeechSynthesisUtterance | null = null;
 let askAudioOwner: symbol | null = null;
 let speakTimer: ReturnType<typeof setTimeout> | null = null;
 let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
-// Prevent the next over's first delivery from cutting off an active end-of-over recap.
-let protectedUntil = 0;
+let stuckTimer: ReturnType<typeof setTimeout> | null = null;
 let cachedVoices: SpeechSynthesisVoice[] = [];
 let voicesListenerBound = false;
 // Cloud ("Online") voices can silently stall on Edge/Chrome; remember any that fail.
 const failedVoices = new Set<string>();
+
+interface QueuedSpeech {
+  text: string;
+  lang: 'en' | 'hi';
+  opts?: SpeakOptions;
+}
+
+interface SpeakOptions {
+  rate?: number;
+  pitch?: number;
+  immediate?: boolean;
+  protectMs?: number;
+  fallbackText?: string;
+  onError?: (reason: string) => void;
+  attempt?: number;
+}
+
+// Strict FIFO queue so ball callouts arriving during an end-of-over recap play in exact order
+// instead of being dropped or jumping straight to ball 3/4.
+const MAX_SPEECH_QUEUE = 12;
+const speechQueue: QueuedSpeech[] = [];
 
 export function loadVoiceLang(): VoiceLang {
   try {
@@ -278,11 +298,11 @@ export function buildOverSummarySpeechText(
 export function getVoiceProsody(
   ball: Pick<BallEvent, 'isWicket' | 'isSix' | 'isBoundary' | 'runsOffBat'>
 ): { rate: number; pitch: number } {
-  if (ball.isWicket) return { rate: 0.90, pitch: 1.06 };
-  if (ball.isSix) return { rate: 0.93, pitch: 1.08 };
-  if (ball.isBoundary) return { rate: 0.92, pitch: 1.05 };
-  if (ball.runsOffBat === 0) return { rate: 0.88, pitch: 0.96 };
-  return { rate: 0.90, pitch: 1.0 };
+  if (ball.isWicket) return { rate: 1.05, pitch: 1.06 };
+  if (ball.isSix) return { rate: 1.08, pitch: 1.08 };
+  if (ball.isBoundary) return { rate: 1.06, pitch: 1.05 };
+  if (ball.runsOffBat === 0) return { rate: 1.04, pitch: 0.96 };
+  return { rate: 1.06, pitch: 1.0 };
 }
 
 function clearTimers(): void {
@@ -294,12 +314,16 @@ function clearTimers(): void {
     clearTimeout(watchdogTimer);
     watchdogTimer = null;
   }
+  if (stuckTimer !== null) {
+    clearTimeout(stuckTimer);
+    stuckTimer = null;
+  }
 }
 
 export function stopSpeech(): void {
   if (askAudioOwner) return;
   clearTimers();
-  protectedUntil = 0;
+  speechQueue.length = 0;
   activeUtterance = null;
   if (!isSpeechSupported()) return;
   try {
@@ -329,142 +353,170 @@ export function shouldUseRomanizedHindi(): boolean {
   return !pickVoice('hi').isNativeHindi;
 }
 
+function drainSpeechQueue(): void {
+  if (askAudioOwner || activeUtterance || !isSpeechSupported()) return;
+  const next = speechQueue.shift();
+  if (!next) return;
+  playUtterance(next.text, next.lang, next.opts);
+}
+
+function playUtterance(text: string, lang: 'en' | 'hi', opts?: SpeakOptions): void {
+  if (askAudioOwner || !isSpeechSupported()) return;
+  const synth = window.speechSynthesis;
+  const attempt = opts?.attempt ?? 0;
+
+  const finishAndAdvance = (utter: SpeechSynthesisUtterance) => {
+    if (activeUtterance !== utter) return;
+    if (watchdogTimer !== null) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+    if (stuckTimer !== null) {
+      clearTimeout(stuckTimer);
+      stuckTimer = null;
+    }
+    activeUtterance = null;
+    if (speechQueue.length > 0) {
+      speakTimer = setTimeout(() => {
+        speakTimer = null;
+        drainSpeechQueue();
+      }, 30);
+    }
+  };
+
+  const retryWithFallback = (badVoiceName?: string) => {
+    if (badVoiceName) failedVoices.add(badVoiceName);
+    if (attempt >= 1) {
+      drainSpeechQueue();
+      return;
+    }
+    synth.cancel();
+    activeUtterance = null;
+    speakTimer = setTimeout(() => {
+      speakTimer = null;
+      playUtterance(opts?.fallbackText ?? text, lang, { ...opts, attempt: attempt + 1 });
+    }, 60);
+  };
+
+  try {
+    if (synth.paused) synth.resume();
+    const utter = new SpeechSynthesisUtterance(text);
+    const { voice } = pickVoice(lang);
+    if (voice) {
+      utter.voice = voice;
+      utter.lang = voice.lang;
+    } else if (lang === 'en') {
+      utter.lang = 'en-US';
+    }
+    // Gently accelerate when lines are queued behind an over recap so audio catches right back up to live.
+    const baseRate = opts?.rate ?? 1.06;
+    const catchUpBoost = speechQueue.length > 0 ? Math.min(0.22, speechQueue.length * 0.08) : 0;
+    utter.volume = 1;
+    utter.rate = Math.min(1.30, baseRate + catchUpBoost);
+    utter.pitch = opts?.pitch ?? 1.0;
+
+    let started = false;
+    utter.onstart = () => {
+      if (activeUtterance !== utter) return;
+      started = true;
+      if (watchdogTimer !== null) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+      console.info('[voice] started:', voice?.name ?? utter.lang, '|', text);
+    };
+    utter.onend = () => finishAndAdvance(utter);
+    utter.onerror = (ev) => {
+      if (activeUtterance !== utter) return;
+      const shouldRetry =
+        ev.error !== 'canceled' &&
+        ev.error !== 'interrupted' &&
+        voice &&
+        !isLocalVoice(voice) &&
+        attempt === 0;
+      if (shouldRetry) {
+        console.warn('[voice] speech error:', ev.error, '| voice:', voice?.name ?? utter.lang);
+        retryWithFallback(voice.name);
+        return;
+      }
+      if (ev.error !== 'canceled' && ev.error !== 'interrupted') {
+        console.warn('[voice] speech error:', ev.error, '| voice:', voice?.name ?? utter.lang);
+        opts?.onError?.(ev.error);
+      }
+      finishAndAdvance(utter);
+    };
+
+    activeUtterance = utter;
+    synth.speak(utter);
+
+    // Safety timer in case a browser TTS engine drops `onend`, preventing the FIFO queue from stalling.
+    stuckTimer = setTimeout(() => {
+      stuckTimer = null;
+      if (activeUtterance === utter) {
+        try {
+          synth.cancel();
+        } catch {
+          // ignore
+        }
+        finishAndAdvance(utter);
+      }
+    }, 9000);
+
+    // If a cloud/Online voice silently hangs without firing onstart within 1.2s, switch to a local voice.
+    if (voice && !isLocalVoice(voice)) {
+      watchdogTimer = setTimeout(() => {
+        watchdogTimer = null;
+        if (!started && activeUtterance === utter) {
+          console.warn('[voice] online voice stalled; switching to local voice:', voice.name);
+          retryWithFallback(voice.name);
+        }
+      }, 1200);
+    }
+  } catch (err) {
+    console.warn('[voice] speak failed:', err);
+    activeUtterance = null;
+    opts?.onError?.('synthesis-failed');
+    drainSpeechQueue();
+  }
+}
+
 export function speakCommentary(
   text: string,
   lang: 'en' | 'hi',
-  opts?: {
-    rate?: number;
-    pitch?: number;
-    immediate?: boolean;
-    protectMs?: number;
-    fallbackText?: string;
-    onError?: (reason: string) => void;
-    attempt?: number;
-  }
+  opts?: SpeakOptions
 ): boolean {
   if (askAudioOwner) return true;
   if (!isSpeechSupported() || !text.trim()) return false;
   try {
     const synth = window.speechSynthesis;
-    // Skip ordinary ball callouts while an end-of-over recap is actively finishing.
-    if (!opts?.immediate && !opts?.protectMs && Date.now() < protectedUntil && synth.speaking) {
-      return true;
-    }
-    clearTimers();
-    const attempt = opts?.attempt ?? 0;
 
-    const retryWithFallback = (badVoiceName?: string) => {
-      if (badVoiceName) failedVoices.add(badVoiceName);
-      if (attempt >= 1) return;
-      synth.cancel();
-      speakTimer = setTimeout(() => {
-        speakTimer = null;
-        speakCommentary(opts?.fallbackText ?? text, lang, { ...opts, attempt: attempt + 1, immediate: true });
-      }, 60);
-    };
-
-    const runSpeak = () => {
-      try {
-        if (synth.paused) synth.resume();
-        const utter = new SpeechSynthesisUtterance(text);
-        const { voice } = pickVoice(lang);
-        if (voice) {
-          utter.voice = voice;
-          utter.lang = voice.lang;
-        } else if (lang === 'en') {
-          utter.lang = 'en-US';
-        }
-        utter.volume = 1;
-        utter.rate = opts?.rate ?? 0.90;
-        utter.pitch = opts?.pitch ?? 1.0;
-
-        let started = false;
-        utter.onstart = () => {
-          if (activeUtterance !== utter) return;
-          started = true;
-          if (watchdogTimer !== null) {
-            clearTimeout(watchdogTimer);
-            watchdogTimer = null;
-          }
-          console.info('[voice] started:', voice?.name ?? utter.lang, '|', text);
-        };
-        utter.onend = () => {
-          if (activeUtterance !== utter) return;
-          if (watchdogTimer !== null) {
-            clearTimeout(watchdogTimer);
-            watchdogTimer = null;
-          }
-          if (activeUtterance === utter) {
-            activeUtterance = null;
-            protectedUntil = 0;
-          }
-        };
-        utter.onerror = (ev) => {
-          if (activeUtterance !== utter) return;
-          if (watchdogTimer !== null) {
-            clearTimeout(watchdogTimer);
-            watchdogTimer = null;
-          }
-          if (activeUtterance === utter) {
-            activeUtterance = null;
-            protectedUntil = 0;
-          }
-          if (ev.error !== 'canceled' && ev.error !== 'interrupted') {
-            console.warn('[voice] speech error:', ev.error, '| voice:', voice?.name ?? utter.lang);
-            if (voice && !isLocalVoice(voice) && attempt === 0) {
-              retryWithFallback(voice.name);
-              return;
-            }
-            opts?.onError?.(ev.error);
-          }
-        };
-
-        if (opts?.protectMs) {
-          protectedUntil = Date.now() + opts.protectMs;
-        }
-        activeUtterance = utter;
-        synth.speak(utter);
-
-        // If a cloud/Online voice silently hangs without firing onstart within 1.2s, switch to a local voice.
-        if (voice && !isLocalVoice(voice)) {
-          watchdogTimer = setTimeout(() => {
-            watchdogTimer = null;
-            if (!started) {
-              console.warn('[voice] online voice stalled; switching to local voice:', voice.name);
-              retryWithFallback(voice.name);
-            }
-          }, 1200);
-        }
-      } catch (err) {
-        console.warn('[voice] speak failed:', err);
-        opts?.onError?.('synthesis-failed');
-      }
-    };
-
-    // Do not chop off a sentence that is actively speaking — let short callouts finish naturally!
+    // Immediate calls (e.g. toggling EN/HI) interrupt current audio and clear stale queued lines.
     if (opts?.immediate) {
+      clearTimers();
+      speechQueue.length = 0;
+      activeUtterance = null;
       if (synth.speaking || synth.pending) {
         synth.cancel();
         speakTimer = setTimeout(() => {
           speakTimer = null;
-          runSpeak();
+          playUtterance(text, lang, opts);
         }, 60);
       } else {
-        runSpeak();
+        playUtterance(text, lang, opts);
       }
-    } else if (synth.pending) {
-      // Queue already has a waiting line — drop the stale queued one to stay close to live.
-      synth.cancel();
+      return true;
+    }
+
+    // Queue normal ball callouts and end-of-over recaps in strict FIFO order so no ball is skipped.
+    speechQueue.push({ text, lang, opts });
+    while (speechQueue.length > MAX_SPEECH_QUEUE) {
+      speechQueue.shift();
+    }
+
+    if (!activeUtterance && !synth.speaking && !synth.pending && speakTimer === null) {
       speakTimer = setTimeout(() => {
         speakTimer = null;
-        runSpeak();
-      }, 60);
-    } else if (synth.speaking) {
-      runSpeak();
-    } else {
-      speakTimer = setTimeout(() => {
-        speakTimer = null;
-        runSpeak();
+        drainSpeechQueue();
       }, 20);
     }
     return true;

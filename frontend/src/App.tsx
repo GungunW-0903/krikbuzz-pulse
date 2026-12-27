@@ -497,14 +497,15 @@ export function App() {
           if (voiceLangRef.current !== 'off') {
             const lang = voiceLangRef.current;
             const useHinglish = lang === 'hi' && shouldUseRomanizedHindi();
+            // Always queue the delivery's own callout first, then queue the end-of-over recap
+            // behind it so neither the 6th ball nor the next over's opening balls are skipped.
+            const ballSpoken = buildBallSpeechText(ball, lang, useHinglish);
+            const ballFallback = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : ballSpoken;
+            speakCommentary(ballSpoken, lang, { ...getVoiceProsody(ball), fallbackText: ballFallback });
             if (overSummaryData) {
               const spoken = buildOverSummarySpeechText(overSummaryData, lang, useHinglish);
               const fallbackText = buildOverSummarySpeechText(overSummaryData, 'hi', true);
-              speakCommentary(spoken, lang, { rate: 0.90, pitch: 1.0, protectMs: 6500, fallbackText });
-            } else {
-              const spoken = buildBallSpeechText(ball, lang, useHinglish);
-              const fallbackText = lang === 'hi' ? buildBallSpeechText(ball, 'hi', true) : spoken;
-              speakCommentary(spoken, lang, { ...getVoiceProsody(ball), fallbackText });
+              speakCommentary(spoken, lang, { rate: 1.18, pitch: 1.0, fallbackText });
             }
           }
         }
