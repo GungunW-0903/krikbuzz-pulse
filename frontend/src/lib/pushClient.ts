@@ -56,7 +56,9 @@ export async function enableWicketPushAlerts(matchId = 'demo'): Promise<{ ok: bo
 
 export async function disableWicketPushAlerts(): Promise<boolean> {
   if (!isPushSupported()) return false;
-  const reg = await navigator.serviceWorker.ready;
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (!registration) return true;
+  const reg = registration.active ? registration : await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.getSubscription();
   if (!sub) return true;
   const removed = await sub.unsubscribe();
