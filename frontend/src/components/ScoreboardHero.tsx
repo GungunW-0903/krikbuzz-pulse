@@ -33,6 +33,14 @@ export function ScoreboardHero({
   onJumpToSeq,
 }: ScoreboardHeroProps) {
   const isTeamABatting = scoreboard.battingTeam === scoreboard.teamA;
+  const isLive = scoreboard.status === 'live';
+  const isBreak = scoreboard.status === 'innings_break';
+  const battingRole = isLive ? 'Batting' : isBreak ? '1st inn done' : null;
+  const bowlingRole = isLive
+    ? (scoreboard.currentInnings === 1 ? 'Yet to bat' : 'Bowling')
+    : isBreak
+      ? 'Up next'
+      : null;
   const probA = Math.round(scoreboard.winProbTeamA);
   const probB = 100 - probA;
   const recent = balls.filter(ball => ball.cycle === scoreboard.cycle &&
@@ -116,11 +124,25 @@ export function ScoreboardHero({
       <div className="score-body">
         <div className="score">
           <div className="fixture">
-            <span className={isTeamABatting ? 'india' : 'australia'} />
-            {scoreboard.battingTeam}
+            <div className={`fixture-team ${isLive ? 'is-batting' : 'is-waiting'}`}>
+              <span className={`team-flag ${isTeamABatting ? 'india' : 'australia'}`} aria-hidden="true" />
+              <span className="team-name">{scoreboard.battingTeam}</span>
+              {battingRole && (
+                <span className={`role-badge ${isLive ? 'role-batting' : 'role-waiting'}`}>
+                  {battingRole}
+                </span>
+              )}
+            </div>
             <small>vs</small>
-            <span className={isTeamABatting ? 'australia' : 'india'} />
-            {scoreboard.bowlingTeam}
+            <div className={`fixture-team ${isBreak ? 'is-next' : 'is-waiting'}`}>
+              <span className={`team-flag ${isTeamABatting ? 'australia' : 'india'}`} aria-hidden="true" />
+              <span className="team-name">{scoreboard.bowlingTeam}</span>
+              {bowlingRole && (
+                <span className={`role-badge ${isBreak ? 'role-next' : 'role-waiting'}`}>
+                  {bowlingRole}
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-4">
             <h1

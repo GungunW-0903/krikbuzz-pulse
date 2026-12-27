@@ -36,9 +36,18 @@ button:focus-visible { outline: 2px solid #c0fa47; outline-offset: -2px }
 .match-state { background: #ff405e; border-radius: 6px; padding: 4px 9px; color: white; font-size: 10px }
 .score-body { display: flex; justify-content: space-between; align-items: center; padding: clamp(18px,2vw,32px) clamp(18px,2.3vw,36px) }
 .score { width: 41%; text-shadow: 0 1px 6px #08091a }
-.fixture { display: flex; gap: 10px; align-items: center; font: 700 25px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .025em }
-.fixture small { font: 800 12px var(--font-sans); color: #a3a8c5; margin: 0 4px }
-.fixture span { width: 30px; height: 20px; border-radius: 4px; box-shadow: 0 0 0 1px #ffffff26 }
+.fixture { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; font: 700 25px/1.15 var(--font-display); text-transform: uppercase; letter-spacing: .025em }
+.fixture small { font: 800 11px var(--font-sans); color: #8c92b0; margin: 0 1px }
+.fixture-team { display: inline-flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; border: 1px solid transparent; transition: opacity .2s ease, border-color .2s ease, background .2s ease }
+.fixture-team.is-batting { background: #c0fa4714; border-color: #c0fa4766; color: #fff }
+.fixture-team.is-next { background: #fbbf2414; border-color: #fbbf2466; color: #fff }
+.fixture-team.is-waiting { background: #ffffff08; border-color: #ffffff14; color: #c4c9e0; opacity: .82 }
+.fixture-team.is-waiting .team-flag { opacity: .8 }
+.fixture .team-flag { width: 28px; height: 19px; border-radius: 4px; box-shadow: 0 0 0 1px #ffffff26; flex-shrink: 0 }
+.fixture .role-badge { font: 800 9.5px/1 var(--font-sans); letter-spacing: .08em; text-transform: uppercase; padding: 3px 6px; border-radius: 999px; white-space: nowrap }
+.fixture .role-batting { background: #c0fa47; color: #0b1408 }
+.fixture .role-next { background: #fbbf24; color: #1f1404 }
+.fixture .role-waiting { background: #ffffff16; color: #d3d7eb; border: 1px solid #ffffff20 }
 .india { background: radial-gradient(circle,#293685 13%, transparent 15%), linear-gradient(#ff9634 33%,white 33% 67%,#16a24a 67%) }
 .australia { background: url(/aus.svg) center/cover }
 .score h1 { font-size: clamp(72px,7vw,98px); letter-spacing: -.035em; margin-block: 2px 6px }
@@ -150,7 +159,9 @@ article:first-child { box-shadow: inset 3px 0 #c0fa47; background-image: linear-
   .score .text-slate-400 { font-size: 10px; gap: 4px }
   .score .text-sm { font-size: 12px }
   .fixture { font-size: 18px; gap: 6px }
-  .fixture span { width: 22px; height: 15px }
+  .fixture-team { padding: 4px 7px; gap: 5px; border-radius: 8px }
+  .fixture .team-flag { width: 21px; height: 14px }
+  .fixture .role-badge { font-size: 8.5px; padding: 2.5px 5px }
   .match-info { gap: 4px; font-size: 10px }
   .match-info [role=status] { position: absolute; max-width: calc(100% - 24px); right: 12px; bottom: 4px; font-size: 9px }
   .match-info { position: relative }
