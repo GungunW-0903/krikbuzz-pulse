@@ -28,13 +28,14 @@ A zero-gap real-time cricket match centre built with a Two-Phase Catch-Up Buffer
 | **5** | [Ask AI](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/ask) | Voice/text match Q&A with deterministic SQL tools, exact-sentence verification, refusal guard (try *"weather"*), and clickable ball citations |
 | **6** | [Match Analysis](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/charts) · [Predictions](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/predict) · [Fan Chat](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/chat) | Runs-per-over & win-probability swings, atomic over-bucket settlement (`10 / 3 / 0`), and `ZSET` rate-limited moderated chat (`429` / `422`) |
 
-> **Demo endpoints for automated checks**
+> **Live Links (quick access)**
 >
-> | Entry Point | Address |
-> | :--- | :--- |
-> | **Frontend (PWA)** | `https://krikbuzz-pulse.wadhwagungun09.workers.dev` |
-> | **API Base** | `https://krikbuzz-pulse-api.onrender.com` · [`GET /api/health`](https://krikbuzz-pulse-api.onrender.com/api/health) |
-> | **Native WebSocket (50-client tests)** | `wss://krikbuzz-pulse-api.onrender.com/ws?matchId=demo&since=0` |
+> - **Live App (Frontend PWA):** [https://krikbuzz-pulse.wadhwagungun09.workers.dev](https://krikbuzz-pulse.wadhwagungun09.workers.dev)
+> - **Live Scoreboard:** [https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/scoreboard](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/scoreboard)
+> - **Scripted Chase Demo:** [https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/chase](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/chase)
+> - **Engine Room (Telemetry & Chaos Lab):** [https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/engine](https://krikbuzz-pulse.wadhwagungun09.workers.dev/#/engine)
+> - **Backend API Health:** [https://krikbuzz-pulse-api.onrender.com/api/health](https://krikbuzz-pulse-api.onrender.com/api/health)
+> - **Native WebSocket (50-client tests):** `wss://krikbuzz-pulse-api.onrender.com/ws?matchId=demo&since=0`
 >
 > *Use the direct Render WebSocket URL above for 50-client load tests — Cloudflare Workers' free tier can throttle 50 simultaneous proxied WebSocket connections, while normal browsing and single-client checks use the same-origin proxy cleanly.*
 
@@ -119,6 +120,22 @@ A zero-gap real-time cricket match centre built with a Two-Phase Catch-Up Buffer
     </td>
   </tr>
 </table>
+
+---
+
+## Daily Engineering Log (Dec 21 – Dec 27, 2026)
+
+Every day of the build is backed by verified commits on [`main`](https://github.com/GungunW-0903/krikbuzz-pulse/commits/main). See [`CHANGELOG.md`](CHANGELOG.md) for the milestone breakdown.
+
+| Day & Date | Focus | Key Deliverables & Verified Commits |
+| :--- | :--- | :--- |
+| **Day 1** · Dec 21 | Foundation, Schema & Auth (`M1`) | Initialized monorepo & GitHub Actions CI (`7aea42e`), Prisma schema with FKs & uniqueness constraints, bcrypt + JWT RBAC hardening (`25e257c`), durable `CommentaryJob` outbox & `commitMs` telemetry (`f1e2841`), Mermaid architecture docs (`85fdc9d`) |
+| **Day 2** · Dec 22 | Core Rules, Moderation & AI (`M5`–`M6`) | Pure cricket reducer & SQL migrations (`0dd8fc1`), hybrid `HTTP 422` chat moderation, SQL Ask verifier, Gemini Quota Shield & innings summaries (`e5e56dd`), tuned `balls?since` limit to `2500` & simulator pacing (`dfcf344`) |
+| **Day 3** · Dec 23 | Realtime WS Hub, Redis & Frontend (`M2`–`M3`, `G1`) | Standardized stack on `backend/` + `frontend/` (`33f8540`), animated stadium scoreboard UI (`1db80ad`), Redis pub/sub bridge & Web Push VAPID alerts (`fe88cdb`, `0d4840a`), 50-WS load test & 1 MB `bufferedAmount` slow-consumer guard (`d946595`) |
+| **Day 4** · Dec 24 | Zero-Gap Replay, Atomic Settlement & UI Polish (`M4`, `M7`) | Contiguous WS replay verification + **While You Were Away** recap card (`f6195cb`), atomic in-transaction prediction settlement + startup recovery (`02a76df`), `LivePlayerCard` scorecard modal & brand lockup (`919fd66`), turning-point citations across tabs (`6fa1961`), 501-ball CI test (`cb8a9f9`) |
+| **Day 5** · Dec 25 | Scripted Chase, Voice, E2E & Production Deploy | Isolated **Miss an over** scripted chase demo (`80f8cb2`), voided-prediction contract tests & Playwright E2E CI (`31e4566`, `91a5564`), EN/HI/Hinglish voice commentary & over-complete card (`40326c0`), Render + Cloudflare Workers deployment & live 50-client test (`c4d6c98`, `1d60b69`, `31cbde7`) |
+| **Day 6** · Dec 26 | Release Hardening & Baseline Migrations | Hardened replay, baseline Prisma migration (`0001_baseline`), rate limits, E2E coverage & Wrangler preview config (`3b2a2a1`, `74d2a8f`), merged PR #1 `release/demo-readiness` (`f4ec45e`) |
+| **Day 7** · Dec 27 | Matchday Launch, Polish & Final Audit | Free-hit rule, single-origin Worker proxy & QR chase (`25df17a`), 2.5s cadence & auto-pruning retention (`37fc3a8`, `91ec383`), Matchday landing page + 8 hash routes + Voice Ask (`8253d45`), `NetworkFirst` SW (`aa771d3`), Engine Room Chaos Replay & `ai.lastError` fixes (`70fed87`), `BATTING` / `YET TO BAT` / `BOWLING` badges (`4c79ee3`), visual README gallery (`047f014`) |
 
 ---
 
