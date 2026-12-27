@@ -9,9 +9,9 @@
 
 Measure serialized frame bytes on the deployed service. For example, a 12 KB scoreboard sent every 2.5 seconds to 100,000 clients requires roughly 480 MB/s of outbound traffic before transport overhead. The server serializes one snapshot per ball instead of asking every browser to fetch a scoreboard. At higher concurrency send compact deltas and occasional snapshots, distribute sockets across gateways, and monitor queued bytes, open file descriptors, event loop delay and end-to-end latency. A slow socket closes so it can replay from its last received sequence.
 
-Completed commentary jobs are eligible for cleanup after seven days. The worker removes at most 500 completed jobs every ten minutes per instance. Commentary remains on the ball record. Pending and in-progress jobs remain available for recovery.
+Completed commentary jobs and abandoned scripted-chase rooms are eligible for cleanup after 24 hours. The worker removes at most 500 completed jobs every ten minutes per instance. Commentary remains on the ball record. Pending and in-progress jobs remain available for recovery.
 
-The database retains every ball across cycles. REST history streams a sequence-bounded snapshot in pages of 128 deliveries. Both WebSocket reconnect and explicit sync use the same page size. The UI starts at the current cycle boundary. Before running a long public demo, budget for storage, backups and a partitioned archive that preserves the replay contract.
+The simulator leader also enforces a rolling `Ball` retention window (`BALL_RETENTION_MAX`, default `25,000` completed-cycle deliveries — ~20+ hours / 350+ full cycles, keeping Postgres far below 512 MB indefinitely while preserving monotonic `seq`). When a client requests a sequence older than the retained prefix, REST `/balls` starts at the oldest retained delivery and WebSocket replay emits `match_reset` before streaming the retained window contiguously. REST and WebSocket replay both page in chunks of 128 deliveries. Before running a large multi-match production deployment, budget for storage, backups and a partitioned archive.
 
 ## Ordered Failure Analysis at 100,000 Concurrent Fans
 

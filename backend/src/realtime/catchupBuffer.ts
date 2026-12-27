@@ -48,6 +48,18 @@ export class CatchUpBuffer {
   }
 
   /**
+   * Advances the catch-up cursor when older completed-cycle rows have been pruned
+   * by rolling retention, keeping subsequent replay frames strictly contiguous.
+   */
+  skipPrunedRange(oldestRetainedSeq: number): boolean {
+    if (this.mode !== 'catching_up') return false;
+    const target = oldestRetainedSeq - 1;
+    if (target <= this.highestSentSeq) return false;
+    this.highestSentSeq = target;
+    return true;
+  }
+
+  /**
    * Receives a live broadcast frame from Redis / Hub.
    * Staged while DB catch-up runs; sent directly with dedup once live.
    */

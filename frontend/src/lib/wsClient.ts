@@ -59,6 +59,9 @@ export class PulseWsClient {
         if (ws !== this.ws || ws.readyState !== WebSocket.OPEN) return;
         try {
           const parsed = JSON.parse(String(ev.data)) as Record<string, unknown>;
+          if (catchingUp && parsed.type === 'match_reset' && typeof parsed.seq === 'number' && Number.isSafeInteger(parsed.seq)) {
+            contiguousSeq = Math.max(contiguousSeq, parsed.seq);
+          }
           if (parsed.type === 'ball') {
             const ball = parsed.ball as { seq?: number } | undefined;
             const seq = ball?.seq;

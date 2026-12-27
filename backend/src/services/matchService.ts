@@ -169,6 +169,55 @@ export async function getMatchLastSeq(matchId: string): Promise<number> {
   return m?.lastSeq ?? 0;
 }
 
+export async function getMatchOldestBall(matchId: string): Promise<{ seq: number; cycle: number } | null> {
+  return prisma.ball.findFirst({
+    where: { matchId },
+    orderBy: { seq: 'asc' },
+    select: { seq: true, cycle: true },
+  });
+}
+
+/**
+ * Deletes old completed-cycle deliveries beyond the rolling retention window in
+ * small batches so free-tier Postgres stays far below 512 MB indefinitely while
+ * preserving monotonic `seq` and contiguous replay for recent reconnects.
+ */
+export async function pruneOldBalls(matchId: string, maxRetained = env.BALL_RETENTION_MAX): Promise<number> {
+  if (maxRetained <= 0) return 0;
+  const match = await prisma.match.findUnique({
+    where: { id: matchId },
+    select: { lastSeq: true, cycle: true },
+  });
+  if (!match || match.lastSeq <= maxRetained) return 0;
+
+  const cutoffSeq = match.lastSeq - maxRetained;
+  const stale = await prisma.ball.findMany({
+    where: {
+      matchId,
+      seq: { lte: cutoffSeq },
+      cycle: { lt: match.cycle - 1 },
+    },
+    orderBy: { seq: 'asc' },
+    select: { id: true },
+    take: 500,
+  });
+  if (stale.length === 0) return 0;
+
+  const res = await prisma.ball.deleteMany({
+    where: { id: { in: stale.map((r) => r.id) } },
+  });
+
+  if (res.count > 0) {
+    const oldest = await getMatchOldestBall(matchId);
+    if (oldest) {
+      await prisma.inningsSummary.deleteMany({
+        where: { matchId, cycle: { lt: oldest.cycle } },
+      });
+    }
+  }
+  return res.count;
+}
+
 export async function getBallsSince(matchId: string, sinceSeq: number, limit?: number, through?: number): Promise<BallEvent[]> {
   const rows = await prisma.ball.findMany({
     where: {

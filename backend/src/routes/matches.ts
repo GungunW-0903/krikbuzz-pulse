@@ -8,6 +8,7 @@ import {
   advanceMatchOneStep,
   getBallsSince,
   getMatchLeaderboard,
+  getMatchOldestBall,
   getMatchScoreboard,
 } from '../services/matchService.js';
 import type { ForcedDeliveryEvent } from '../domain/cricket.js';
@@ -62,13 +63,15 @@ matchesRouter.get('/:id/balls', async (req, res, next) => {
     const sinceSeq = Number.isFinite(sinceParsed) && sinceParsed >= 0 ? sinceParsed : 0;
 
     const through = match.lastSeq;
+    const oldest = through > 0 ? await getMatchOldestBall(matchId) : null;
+    const effectiveStart = oldest && sinceSeq < oldest.seq - 1 ? oldest.seq - 1 : sinceSeq;
     async function* history() {
       yield '{"balls":[';
-      let cursor = sinceSeq;
+      let cursor = effectiveStart;
       while (cursor < through) {
         const batch = await getBallsSince(matchId, cursor, 128, through);
         if (!batch.length) throw new Error('Incomplete match history');
-        yield (cursor === sinceSeq ? '' : ',') + batch.map(ball => JSON.stringify(ball)).join(',');
+        yield (cursor === effectiveStart ? '' : ',') + batch.map(ball => JSON.stringify(ball)).join(',');
         cursor = batch[batch.length - 1].seq;
       }
       yield `],"lastSeq":${through}}`;

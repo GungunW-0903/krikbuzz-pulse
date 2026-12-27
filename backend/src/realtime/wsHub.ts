@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { logInfo, logWarn } from '../lib/logger.js';
 import { publishMatchEvent, publishWsPresence, subscribeMatchChannel } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
-import { getBallsSince, getMatchLastSeq } from '../services/matchService.js';
+import { getBallsSince, getMatchLastSeq, getMatchOldestBall } from '../services/matchService.js';
 import type { ServerWsMessage } from '../domain/types.js';
 import { CatchUpBuffer } from './catchupBuffer.js';
 
@@ -153,6 +153,19 @@ export function initWsHub(server: HttpServer): WebSocketServer {
           // Freeze the high-water mark after subscribing. Bound DB and socket memory
           // for a phone that has been offline through many complete match cycles.
           const through = await getMatchLastSeq(matchId);
+          const oldest = through > 0 ? await getMatchOldestBall(matchId) : null;
+          if (oldest && buffer.skipPrunedRange(oldest.seq)) {
+            safeSend(
+              ws,
+              JSON.stringify({
+                type: 'match_reset',
+                matchId,
+                seq: oldest.seq - 1,
+                cycle: oldest.cycle,
+                resultText: null,
+              })
+            );
+          }
           while (buffer.lastSeq < through && ws.readyState === WebSocket.OPEN) {
             const batch = await getBallsSince(matchId, buffer.lastSeq, 128, through);
             if (!batch.length || batch.some((ball, i) => ball.seq !== buffer.lastSeq + i + 1)) throw new Error('Replay gap');
