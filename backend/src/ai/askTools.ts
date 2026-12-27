@@ -323,6 +323,7 @@ export function toolTurningPoint(scoreboard: MatchScoreboard, _balls: BallEvent[
   }
 
   const sign = tp.deltaWinProb > 0 ? '+' : '';
+  const teamNote = scoreboard.teamA ? ` for ${scoreboard.teamA}` : '';
   return {
     toolName: 'get_turning_point',
     data: {
@@ -331,6 +332,7 @@ export function toolTurningPoint(scoreboard: MatchScoreboard, _balls: BallEvent[
       overs: tp.oversDisplay,
       label: tp.label,
       deltaWinProb: tp.deltaWinProb,
+      teamA: scoreboard.teamA ?? null,
       headline: tp.headline,
     },
     entityFacts: [],
@@ -342,7 +344,100 @@ export function toolTurningPoint(scoreboard: MatchScoreboard, _balls: BallEvent[
       Math.abs(tp.deltaWinProb),
     ],
     citations: [tp.seq],
-    fallbackAnswer: `Turning point: ${tp.headline} at ${tp.oversDisplay} ov in innings ${tp.innings} (Δ Win Prob ${sign}${tp.deltaWinProb}%, delivery #${tp.seq}).`,
+    fallbackAnswer: `Turning point: ${tp.headline} at ${tp.oversDisplay} ov in innings ${tp.innings} (Δ Win Prob ${sign}${tp.deltaWinProb}%${teamNote}, delivery #${tp.seq}).`,
+  };
+}
+
+export function toolCurrentCrease(scoreboard: MatchScoreboard, balls: BallEvent[]): AskToolResult {
+  const striker = scoreboard.striker;
+  const nonStriker = scoreboard.nonStriker;
+  const bowler = scoreboard.currentBowler;
+
+  if (!striker && !nonStriker && !bowler) {
+    return {
+      toolName: 'get_current_crease',
+      data: { found: false },
+      entityFacts: [],
+      globalAllowedNumbers: [],
+      citations: [],
+      fallbackAnswer: 'No players are currently at the crease in this match state.',
+    };
+  }
+
+  const parts: string[] = [];
+  const entityFacts: EntityFact[] = [];
+  if (striker) {
+    parts.push(`${striker.name} (${striker.runs} off ${striker.balls}) is on strike`);
+    entityFacts.push({ name: striker.name, allowedNumbers: [striker.runs, striker.balls] });
+  }
+  if (nonStriker) {
+    parts.push(`${nonStriker.name} (${nonStriker.runs} off ${nonStriker.balls}) is at the non-striker's end`);
+    entityFacts.push({ name: nonStriker.name, allowedNumbers: [nonStriker.runs, nonStriker.balls] });
+  }
+  if (bowler) {
+    parts.push(`${bowler.name} is bowling (${bowler.wickets}/${bowler.runs} in ${bowler.oversDisplay} ov)`);
+    entityFacts.push({ name: bowler.name, allowedNumbers: [bowler.wickets, bowler.runs, Number(bowler.oversDisplay)] });
+  }
+
+  return {
+    toolName: 'get_current_crease',
+    data: {
+      striker: striker ? { name: striker.name, runs: striker.runs, balls: striker.balls } : null,
+      nonStriker: nonStriker ? { name: nonStriker.name, runs: nonStriker.runs, balls: nonStriker.balls } : null,
+      bowler: bowler ? { name: bowler.name, wickets: bowler.wickets, runs: bowler.runs, overs: bowler.oversDisplay } : null,
+    },
+    entityFacts,
+    globalAllowedNumbers: [scoreboard.currentInnings],
+    citations: lastBallSeqs(balls, 2),
+    fallbackAnswer: `${parts.join('. ')}.`,
+  };
+}
+
+export function toolBoundariesAndExtras(scoreboard: MatchScoreboard, balls: BallEvent[]): AskToolResult {
+  const card =
+    scoreboard.inningsCards.find((c) => c.innings === scoreboard.currentInnings) ?? scoreboard.inningsCards[0];
+  const fours = card?.fours ?? 0;
+  const sixes = card?.sixes ?? 0;
+  const extras = card?.extras ?? 0;
+  const totalBoundaries = fours + sixes;
+  const matchFours = scoreboard.inningsCards.reduce((sum, c) => sum + c.fours, 0);
+  const matchSixes = scoreboard.inningsCards.reduce((sum, c) => sum + c.sixes, 0);
+  const matchExtras = scoreboard.inningsCards.reduce((sum, c) => sum + c.extras, 0);
+  const boundarySeqs = balls
+    .filter((b) => b.innings === (card?.innings ?? scoreboard.currentInnings) && (b.isBoundary || b.isSix))
+    .slice(-4)
+    .map((b) => b.seq);
+
+  const multiNote =
+    scoreboard.inningsCards.length > 1
+      ? ` Match totals: ${matchFours} fours, ${matchSixes} sixes, and ${matchExtras} extras.`
+      : '';
+
+  return {
+    toolName: 'get_boundaries_and_extras',
+    data: {
+      innings: card?.innings ?? scoreboard.currentInnings,
+      fours,
+      sixes,
+      totalBoundaries,
+      extras,
+      matchFours,
+      matchSixes,
+      matchExtras,
+    },
+    entityFacts: [],
+    globalAllowedNumbers: [
+      scoreboard.currentInnings,
+      fours,
+      sixes,
+      totalBoundaries,
+      extras,
+      matchFours,
+      matchSixes,
+      matchExtras,
+    ],
+    citations: boundarySeqs.length > 0 ? boundarySeqs : lastBallSeqs(balls, 2),
+    fallbackAnswer: `In innings ${card?.innings ?? scoreboard.currentInnings}, ${card?.battingTeam ?? scoreboard.battingTeam} have hit ${fours} four${fours === 1 ? '' : 's'} and ${sixes} six${sixes === 1 ? '' : 'es'} (${totalBoundaries} boundaries) with ${extras} extra${extras === 1 ? '' : 's'}.${multiNote}`,
   };
 }
 

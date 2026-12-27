@@ -22,8 +22,10 @@ Every required endpoint and WebSocket message shape kept **exact** for automated
 | `POST` | `/api/matches/:id/simulate` | **Admin only** | `{ event?, count? }` (optional) | `200` `{ "simulated", "ball", "scoreboard" }` (`401` unauth, `403` fan) |
 | `GET` | `/api/matches/:id/telemetry` | Public | — | `200` live p50/p95 latency, clients, replays, AI guardrails |
 | `GET` | `/api/push/vapid-public-key` | Public | — | `200` `{ "enabled", "publicKey" }` |
-| `POST` | `/api/push/subscribe` | Optional | `{ matchId, subscription }` | `201` `{ "subscribed": true }` |
+| `POST` | `/api/push/subscribe` | Optional | `{ matchId, subscription }` | `201` `{ "subscribed": true }` (`503` if push disabled, `404` unknown match, `400` non-push host) |
 | `DELETE` | `/api/push/unsubscribe` | Public | `{ endpoint }` | `200` `{ "subscribed": false }` |
+| `POST` | `/api/chases` | Public | — | `201` `{ "matchId": "chase-<uuid>" }` (creates isolated 7-delivery scripted chase room) |
+| `POST` | `/api/chases/:id/play` | Public | — | `200` `{ "lastSeq": 7 }` (plays scripted over at 1.4s/ball; `404` if expired/invalid) |
 
 ## WebSocket Contract
 

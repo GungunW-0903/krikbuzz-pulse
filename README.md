@@ -353,7 +353,7 @@ Templates committed with zero secrets: [`backend/.env.example`](./backend/.env.e
 
 - **Architecture & Scaffolding:** Used Codex for interface design, replay and prediction changes, and integration testing. Used Google Antigravity to iterate on the Two-Phase Catch-Up Buffer, Numeric Citation Verifier, Prisma schema, CI workflow, Broadcast PWA UI, and test harness.
 - **Verification & Ownership:** Every core invariant (`cricket.ts`, `predictions.ts`, `catchupBuffer.ts`, `numericVerifier.ts`, `rateLimit.ts`) is isolated as a small, pure, unit-tested TypeScript module reviewed line-by-line for the 20-minute AI walkthrough.
-- **Runtime AI:** Google Gemini (`gemini-3.5-flash-lite`, configurable via `GEMINI_MODEL`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` phrasing (post-verified against tool JSON), and 3-highlight innings summaries.
+- **Runtime AI:** Google Gemini (`gemini-3.5-flash-lite`, configurable via `GEMINI_MODEL`) powers non-blocking ball commentary, hybrid chat moderation (`HTTP 422`), grounded `"Ask the Match"` **verified sentence selection** (exact-match post-verified against tool JSON and Entity-Bound Verifier v2), and 3-highlight innings summaries. *(Note: `gemini-3.5-flash-lite` ignores custom `temperature`/`topK`/`topP` parameters, so exact-sentence verification enforces determinism.)*
 - **Note on Win Probability:** The displayed win probability is a **heuristic logistic estimate** based on run rate, target, and wickets in hand — not a trained ML prediction model.
 
 </details>

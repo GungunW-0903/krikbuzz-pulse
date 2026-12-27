@@ -11,5 +11,6 @@ describe('Hybrid chat moderation fast-filter (M5)', () => {
   it('allows normal cricket banter', async () => {
     expect((await moderateChatMessage('What a yorker by Bumrah!!')).allowed).toBe(true);
     expect((await moderateChatMessage('Kohli six!')).allowed).toBe(true);
+    expect((await moderateChatMessage('Bumrah is fire bc he bowls yorkers')).allowed).toBe(true);
   });
 });

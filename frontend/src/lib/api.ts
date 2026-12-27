@@ -10,8 +10,14 @@ import type {
   TelemetrySnapshot,
 } from '../types';
 
+const RAW_API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+// Enable ?node=api-1|api-2 only on deployments whose reverse proxy exposes /node/* (e.g. Docker nginx).
+export const NODE_SWITCHER_ENABLED =
+  !RAW_API_BASE && import.meta.env.VITE_ENABLE_NODE_SWITCHER === 'true';
+
 const ALLOWED_NODES = new Set(['api-1', 'api-2']);
 export function getSelectedNode(): string | null {
+  if (!NODE_SWITCHER_ENABLED) return null;
   try {
     const param = new URLSearchParams(window.location.search).get('node');
     return param && ALLOWED_NODES.has(param) ? param : null;
@@ -20,14 +26,13 @@ export function getSelectedNode(): string | null {
   }
 }
 
-const RAW_API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-const NODE_PREFIX = !RAW_API_BASE && getSelectedNode() ? `/node/${getSelectedNode()}` : '';
+const NODE_PREFIX = getSelectedNode() ? `/node/${getSelectedNode()}` : '';
 const API_BASE = `${RAW_API_BASE}${NODE_PREFIX}`;
 const TOKEN_KEY = 'krikbuzz_pulse_token';
 
 export function getNodeWsPath(): string {
   const node = getSelectedNode();
-  return !RAW_API_BASE && node ? `/node/${node}/ws` : '/ws';
+  return node ? `/node/${node}/ws` : '/ws';
 }
 
 export function getStoredToken(): string | null {

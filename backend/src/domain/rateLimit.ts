@@ -19,6 +19,10 @@ export class SlidingWindowLimiter {
   ) {}
 
   check(key: string, nowMs = Date.now()): RateLimitResult {
+    // Lazily evict expired keys so long-running processes never accumulate stale IPs.
+    if (this.buckets.size > 500) {
+      this.prune(nowMs);
+    }
     const cutoff = nowMs - this.windowMs;
     const history = (this.buckets.get(key) ?? []).filter((ts) => ts > cutoff);
 

@@ -3,7 +3,6 @@ import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import { getRedisMode } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
-import { getMatchLastSeq } from '../services/matchService.js';
 
 export const telemetryRouter = Router({ mergeParams: true });
 
@@ -11,10 +10,12 @@ export const telemetryRouter = Router({ mergeParams: true });
 telemetryRouter.get('/', async (req, res, next) => {
   try {
     const matchId = String((req.params as Record<string, string | undefined>).id ?? '');
-    const [lastSeq, pendingOutbox] = await Promise.all([
-      getMatchLastSeq(matchId),
-      prisma.commentaryJob.count({ where: { matchId, status: 'pending' } }),
-    ]);
+    const match = await prisma.match.findUnique({ where: { id: matchId }, select: { lastSeq: true } });
+    if (!match) {
+      res.status(404).json({ error: `Match '${matchId}' not found.` });
+      return;
+    }
+    const pendingOutbox = await prisma.commentaryJob.count({ where: { matchId, status: 'pending' } });
 
     res.json(
       telemetry.snapshot({
@@ -22,7 +23,7 @@ telemetryRouter.get('/', async (req, res, next) => {
         environment: env.NODE_ENV,
         redisMode: getRedisMode(),
         matchId,
-        lastSeq,
+        lastSeq: match.lastSeq,
         pendingOutbox,
       })
     );

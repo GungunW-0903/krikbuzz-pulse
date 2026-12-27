@@ -86,6 +86,39 @@ describe('Grounded answers', () => {
     expect(result.toolsUsed).toEqual(['get_turning_point']);
     expect(result.citations).toEqual([8]);
     expect(result.answer).toContain('#8');
+
+    const withTeam = await answerMatchQuestion('What changed the match?', { ...withTurningPoint, teamA: 'India' } as MatchScoreboard, balls);
+    expect(withTeam.answer).toContain('for India');
+  });
+
+  it('prioritizes over-scoped queries and supports crease, boundary, and extras intents', async () => {
+    vi.mocked(callGemini).mockResolvedValue(null);
+    const over1 = { innings: 1, over: 1, runs: 8, wickets: 1, legalBalls: 6, bucket: '6-10' as const, complete: true, labels: ['4', '0', '1', 'W', '2', '1'] };
+    const deliveries = Array.from({ length: 6 }, (_, i) => ({ seq: i + 1, innings: 1, over: 1, isBoundary: i === 0, isSix: false })) as BallEvent[];
+    const richBoard = {
+      ...board,
+      teamA: 'India',
+      battingTeam: 'India',
+      startedOver: 1,
+      striker: { name: 'Rohit Sharma', runs: 12, balls: 6, fours: 3, sixes: 0, strikeRate: 200, out: false, dismissal: null, onStrike: true },
+      nonStriker: { name: 'Yashasvi Jaiswal', runs: 4, balls: 2, fours: 1, sixes: 0, strikeRate: 200, out: false, dismissal: null, onStrike: false },
+      currentBowler: { name: 'Pat Cummins', legalBalls: 6, oversDisplay: '1.0', runs: 8, wickets: 1, economy: 8, dots: 1, isCurrent: true },
+      inningsCards: [{ ...board.inningsCards[0], fours: 3, sixes: 1, extras: 2, overs: [over1] }],
+    } as MatchScoreboard;
+
+    const overRes = await answerMatchQuestion('Who scored the most runs in over 1?', richBoard, deliveries);
+    expect(overRes.toolsUsed).toEqual(['get_over_breakdown']);
+    expect(overRes.answer).toContain('over 1 produced 8 runs');
+
+    const creaseRes = await answerMatchQuestion('Who is batting right now?', richBoard, deliveries);
+    expect(creaseRes.toolsUsed).toEqual(['get_current_crease']);
+    expect(creaseRes.answer).toContain('Rohit Sharma');
+    expect(creaseRes.answer).toContain('Pat Cummins');
+
+    const boundaryRes = await answerMatchQuestion('How many fours and sixes?', richBoard, deliveries);
+    expect(boundaryRes.toolsUsed).toEqual(['get_boundaries_and_extras']);
+    expect(boundaryRes.answer).toContain('3 fours and 1 six');
+    expect(boundaryRes.answer).toContain('2 extras');
   });
 });
 

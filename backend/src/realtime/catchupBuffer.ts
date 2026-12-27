@@ -93,14 +93,36 @@ export class CatchUpBuffer {
       .filter((e): e is StagedEvent & { seq: number } => e.seq !== null)
       .sort((a, b) => a.seq - b.seq);
 
-    const otherEvents = this.staging.filter((e) => e.seq === null);
+    const resetEvents = this.staging
+      .filter((e): e is StagedEvent & { msg: Extract<ServerWsMessage, { type: 'match_reset' }> } => e.msg.type === 'match_reset')
+      .sort((a, b) => a.msg.seq - b.msg.seq);
 
+    const otherEvents = this.staging.filter((e) => e.seq === null && e.msg.type !== 'match_reset');
+
+    // Interleave match_reset frames before the first ball of the new cycle (ball.seq > reset.seq)
+    // and drop resets already superseded by balls replayed from Postgres.
+    let resetIdx = 0;
     let drainedBalls = 0;
     for (const ev of ballEvents) {
+      while (resetIdx < resetEvents.length && resetEvents[resetIdx].msg.seq < ev.seq) {
+        const resetEv = resetEvents[resetIdx];
+        if (resetEv.msg.seq >= this.highestSentSeq) {
+          this.send(resetEv.serialized);
+        }
+        resetIdx += 1;
+      }
       if (ev.seq <= this.highestSentSeq) continue; // exact overlap dedup!
       this.highestSentSeq = ev.seq;
       this.send(ev.serialized);
       drainedBalls += 1;
+    }
+
+    while (resetIdx < resetEvents.length) {
+      const resetEv = resetEvents[resetIdx];
+      if (resetEv.msg.seq >= this.highestSentSeq) {
+        this.send(resetEv.serialized);
+      }
+      resetIdx += 1;
     }
 
     for (const ev of otherEvents) {

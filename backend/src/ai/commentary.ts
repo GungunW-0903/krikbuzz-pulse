@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma.js';
 import { logWarn } from '../lib/logger.js';
+import { hasActiveClusterWsClients } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
 import { broadcastMatchEvent } from '../realtime/wsHub.js';
 import type { BallEvent } from '../domain/types.js';
@@ -83,10 +84,11 @@ async function generateBallCommentary(ball: {
     label: ball.label,
   };
 
-  // Free-tier quota shield: only call Gemini when at least one fan/judge is actively connected.
-  // When nobody is watching the looping 24/7 demo match, serve verified deterministic commentary.
+  // Free-tier quota shield: only call Gemini when at least one fan/judge is actively connected
+  // on this node OR on a sibling instance via Redis presence (G1).
+  const hasViewers = telemetry.activeWsClients > 0 || (await hasActiveClusterWsClients());
   const draft =
-    telemetry.activeWsClients > 0
+    hasViewers
       ? await callGemini({
           systemInstruction:
             'You are an electric T20 cricket commentator. Write EXACTLY ONE punchy sentence (max 16 words) describing ONLY the ball data JSON provided. Do NOT mention match totals, past overs, career stats, stadium weather, or any number not present in the JSON.',

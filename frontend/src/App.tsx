@@ -135,6 +135,18 @@ export function App() {
 
   const lastSeqRef = useRef(0);
   const wsClientRef = useRef<PulseWsClient | null>(null);
+  const userRef = useRef(user);
+  userRef.current = user;
+  const chaosIntervalRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (chaosIntervalRef.current !== null) {
+        clearInterval(chaosIntervalRef.current);
+        chaosIntervalRef.current = null;
+      }
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -300,7 +312,7 @@ export function App() {
   // Browser online/offline listeners for PWA banner + automatic catch-up
   useEffect(() => {
     const onOnline = () => {
-      if (pauseFeed.current) return;
+      if (pauseFeed.current || chaosRef.current.active) return;
       showToast('Back online — syncing missed balls...');
       if (wsClientRef.current) wsClientRef.current.connect();
       else void hydrateMatch();
@@ -530,7 +542,7 @@ export function App() {
       if (type === 'leaderboard') {
         const lb = msg.leaderboard as LeaderboardEntry[];
         setLeaderboard(lb);
-        if (user) {
+        if (userRef.current) {
           api.getMyPredictions(MATCH_ID).then((r) => setMyPredictions(r.predictions)).catch(() => {});
         }
         return;
@@ -553,7 +565,7 @@ export function App() {
         setBalls(prev => prev.filter(ball => ball.cycle === msg.cycle));
       }
     },
-    [hydrateMatch, showToast, user]
+    [hydrateMatch, showToast]
   );
 
   // Connect native WebSocket client once mounted
@@ -652,15 +664,18 @@ export function App() {
     wsClientRef.current.disconnect();
 
     let remaining = 8;
-    const interval = setInterval(() => {
+    if (chaosIntervalRef.current !== null) clearInterval(chaosIntervalRef.current);
+    const interval = window.setInterval(() => {
       remaining -= 1;
       setChaosCountdown(Math.max(0, remaining));
       if (remaining <= 0) {
         clearInterval(interval);
+        chaosIntervalRef.current = null;
         chaosRef.current.reconnectStartedAt = performance.now();
         wsClientRef.current?.connect();
       }
     }, 1000);
+    chaosIntervalRef.current = interval;
   }, [chaosRunning]);
 
   async function missScriptedOver() {

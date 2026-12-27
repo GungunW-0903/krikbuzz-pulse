@@ -4,6 +4,8 @@ import { TEAM_AUSTRALIA, TEAM_INDIA } from '../domain/teams.js';
 import { callGemini } from './gemini.js';
 import { verifyNumericCitations } from './numericVerifier.js';
 import {
+  toolBoundariesAndExtras,
+  toolCurrentCrease,
   toolMatchSummary,
   toolOverBreakdown,
   toolPartnerships,
@@ -119,17 +121,23 @@ export async function answerMatchQuestion(
   let toolResult: AskToolResult;
 
   const mentionedPlayer = findMentionedPlayer(trimmed);
-  if (mentionedPlayer && !/\b(top scorer|highest scorer|most runs|leading scorer|best bowler|most wickets|leading wicket)\b/i.test(qLower)) {
+  if (requestedOver !== undefined) {
+    toolResult = toolOverBreakdown(scoreboard, cycleBalls, requestedOver);
+  } else if (mentionedPlayer && !/\b(top scorer|highest scorer|most runs|leading scorer|best bowler|most wickets|leading wicket)\b/i.test(qLower)) {
     toolResult = toolPlayerStats(scoreboard, cycleBalls, mentionedPlayer);
+  } else if (/\b(who is batting|currently batting|on strike|at the crease|who is bowling|current bowler|current batter|who'?s batting|who'?s bowling)\b/i.test(qLower)) {
+    toolResult = toolCurrentCrease(scoreboard, cycleBalls);
+  } else if (/\b(fours|sixes|boundaries|extras|how many 4s|how many 6s)\b/i.test(qLower)) {
+    toolResult = toolBoundariesAndExtras(scoreboard, cycleBalls);
   } else if (/\b(top scorer|highest scorer|most runs|leading scorer|orange cap|who is leading.*bat|batting leader)\b/i.test(qLower)) {
     toolResult = toolTopScorers(scoreboard, cycleBalls);
   } else if (/\b(best bowler|top bowler|most wickets|leading wicket|purple cap|bowling leader|who took the most)\b/i.test(qLower)) {
     toolResult = toolTopBowlers(scoreboard, cycleBalls);
   } else if (/\b(wicket|out|dismissed|fall of wicket|who got out|fow)\b/i.test(qLower)) {
     toolResult = toolWickets(scoreboard, cycleBalls);
-  } else if (requestedOver !== undefined || /\b(last over|this over|current over|over breakdown|previous over)\b/i.test(qLower)) {
+  } else if (/\b(last over|this over|current over|over breakdown|previous over)\b/i.test(qLower)) {
     const previous = /\b(last|previous) over\b/i.test(qLower);
-    toolResult = toolOverBreakdown(scoreboard, cycleBalls, requestedOver ?? (previous ? 'previous' : undefined));
+    toolResult = toolOverBreakdown(scoreboard, cycleBalls, previous ? 'previous' : undefined);
   } else if (/\b(partnership|stand)\b/i.test(qLower)) {
     toolResult = toolPartnerships(scoreboard, cycleBalls);
   } else if (/\b(turning point|what changed|changed the match|changed the game|shifted|momentum|biggest swing|game changer|key moment|decisive moment|crucial ball)\b/i.test(qLower)) {

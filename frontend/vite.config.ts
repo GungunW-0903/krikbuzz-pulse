@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'sw-push.js'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'sw-push.js'],
       manifest: {
         name: 'Krikbuzz Pulse — Live Cricket Match Centre',
         short_name: 'Krikbuzz Pulse',
@@ -21,6 +21,18 @@ export default defineConfig({
         display: 'standalone',
         start_url: '/',
         icons: [
+          {
+            src: '/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+          {
+            src: '/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
           {
             src: '/icon.svg',
             sizes: 'any',
@@ -37,10 +49,16 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         runtimeCaching: [
           {
-            // Cache ONLY public read-only match routes — never personal /predictions/me, /chat, /telemetry, or /auth.
-            urlPattern: ({ url, request }) =>
-              request.method === 'GET' &&
-              /^\/api\/matches\/[^/]+(?:\/balls|\/leaderboard)?$/.test(url.pathname),
+            // Cache ONLY public read-only match snapshots — never personal routes or partial ?since= deltas.
+            urlPattern: ({ url, request }) => {
+              if (request.method !== 'GET') return false;
+              if (!/^\/api\/matches\/[^/]+(?:\/balls|\/leaderboard)?$/.test(url.pathname)) return false;
+              if (url.pathname.endsWith('/balls')) {
+                const since = url.searchParams.get('since');
+                return !since || since === '0';
+              }
+              return true;
+            },
             handler: 'NetworkFirst',
             options: {
               cacheName: 'krikbuzz-public-match-v2',

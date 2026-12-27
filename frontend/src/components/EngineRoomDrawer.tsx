@@ -1,6 +1,6 @@
 import { Activity, CheckCircle2, Cpu, Database, FlaskConical, RefreshCw, Shield, X, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../lib/api';
+import { api, NODE_SWITCHER_ENABLED } from '../lib/api';
 import type { ChaosReplayReport, TelemetrySnapshot } from '../types';
 
 interface EngineRoomDrawerProps {
@@ -200,7 +200,7 @@ export function EngineRoomDrawer({
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[9.5px] text-slate-400">
                     <span className="font-mono-num">seq #{telemetry.lastSeq ?? 0}</span>
-                    {!import.meta.env.VITE_API_URL && (
+                    {NODE_SWITCHER_ENABLED && (
                       <a
                         href={`?node=${(telemetry.instanceId ?? instanceId) === 'api-2' ? 'api-1' : 'api-2'}`}
                         target="_blank"

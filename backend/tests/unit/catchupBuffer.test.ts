@@ -67,4 +67,39 @@ describe('Two-Phase CatchUpBuffer (M3 signature invariant)', () => {
     buf.onLiveEvent(ballFrame(14));
     expect(received).toEqual([11, 12, 13, 14]);
   });
+
+  it('interleaves match_reset strictly before the first ball of the new cycle', () => {
+    const events: string[] = [];
+    const buf = new CatchUpBuffer(28, (raw) => {
+      const msg = JSON.parse(raw) as ServerWsMessage;
+      if (msg.type === 'ball') events.push(`ball:${msg.seq}`);
+      if (msg.type === 'match_reset') events.push(`reset:${msg.seq}`);
+    });
+
+    buf.onLiveEvent(ballFrame(31));
+    buf.onLiveEvent({ type: 'match_reset', matchId: 'demo', seq: 30, cycle: 2, resultText: 'India won' });
+    buf.onLiveEvent(ballFrame(30));
+
+    buf.replayFromDb([ballFrame(29)]);
+    buf.flushToLive();
+
+    expect(events).toEqual(['ball:29', 'ball:30', 'reset:30', 'ball:31']);
+  });
+
+  it('drops stale match_reset when DB replay already delivered a ball from the new cycle', () => {
+    const events: string[] = [];
+    const buf = new CatchUpBuffer(29, (raw) => {
+      const msg = JSON.parse(raw) as ServerWsMessage;
+      if (msg.type === 'ball') events.push(`ball:${msg.seq}`);
+      if (msg.type === 'match_reset') events.push(`reset:${msg.seq}`);
+    });
+
+    buf.onLiveEvent({ type: 'match_reset', matchId: 'demo', seq: 30, cycle: 2, resultText: 'India won' });
+    buf.onLiveEvent(ballFrame(31));
+
+    buf.replayFromDb([ballFrame(30), ballFrame(31)]);
+    buf.flushToLive();
+
+    expect(events).toEqual(['ball:30', 'ball:31']);
+  });
 });
