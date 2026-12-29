@@ -96,8 +96,10 @@ test('preserves partial dictation, explains mic errors and releases the mic on n
   await page.evaluate(() => window.voiceDevice.error('not-allowed'));
   await expect(page.getByText(/Allow microphone access/)).toBeVisible();
   await mic.click();
+  await expect.poll(() => page.evaluate(() => window.voiceDevice.state().listening)).toBe(true);
   await page.getByRole('link', { name: 'Fan chat', exact: true }).click();
-  expect(await page.evaluate(() => window.voiceDevice.state().listening)).toBe(false);
+  await expect(page).toHaveURL(/#\/chat$/);
+  await expect.poll(() => page.evaluate(() => window.voiceDevice.state().listening)).toBe(false);
 });
 
 test('finishes a multi-part spoken answer during live play, then supports stop and replay', async ({ page, request }) => {
