@@ -23,7 +23,7 @@ import {
 } from './services/matchService.js';
 import { closeWsHub, initWsHub } from './realtime/wsHub.js';
 import { startCommentaryWorker, stopCommentaryWorker } from './ai/commentary.js';
-import { startDemoSimulator, stopDemoSimulator } from './simulator/matchSimulator.js';
+import { startDemoSimulator, stopDemoSimulator, wakeSimulator } from './simulator/matchSimulator.js';
 
 export function createApp() {
   const app = express();
@@ -47,15 +47,19 @@ export function createApp() {
   );
   app.use(express.json({ limit: '256kb' }));
 
-  // Exact evaluator contract routes
+  // Exact evaluator contract routes (health & telemetry intentionally do NOT wake idle simulator)
+  const wakeOnMatchActivity = (_req: express.Request, _res: express.Response, next: express.NextFunction) => {
+    wakeSimulator('api');
+    next();
+  };
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
-  app.use('/api/matches/:id/predictions', predictionsRouter);
-  app.use('/api/matches/:id/chat', chatRouter);
-  app.use('/api/matches/:id/ask', askRouter);
+  app.use('/api/matches/:id/predictions', wakeOnMatchActivity, predictionsRouter);
+  app.use('/api/matches/:id/chat', wakeOnMatchActivity, chatRouter);
+  app.use('/api/matches/:id/ask', wakeOnMatchActivity, askRouter);
   app.use('/api/matches/:id/telemetry', telemetryRouter);
-  app.use('/api/chases', chasesRouter);
-  app.use('/api/matches', matchesRouter);
+  app.use('/api/chases', wakeOnMatchActivity, chasesRouter);
+  app.use('/api/matches', wakeOnMatchActivity, matchesRouter);
   app.use('/api/push', pushRouter);
 
   app.use(notFoundHandler);

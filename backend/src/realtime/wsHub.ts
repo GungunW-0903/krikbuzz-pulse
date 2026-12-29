@@ -5,6 +5,7 @@ import { logInfo, logWarn } from '../lib/logger.js';
 import { publishMatchEvent, publishWsPresence, subscribeMatchChannel } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
 import { getBallsSince, getMatchLastSeq, getMatchOldestBall } from '../services/matchService.js';
+import { wakeSimulator } from '../simulator/matchSimulator.js';
 import type { ServerWsMessage } from '../domain/types.js';
 import { CatchUpBuffer } from './catchupBuffer.js';
 
@@ -107,8 +108,14 @@ export function initWsHub(server: HttpServer): WebSocketServer {
       room = new Set();
       clientsByMatch.set(matchId, room);
     }
+    const prevClients = telemetry.activeWsClients;
     room.add(entry);
     updateActiveClientCount();
+    wakeSimulator('ws_connect');
+    // Wake the leader simulator over Redis when a follower node (or first local viewer) connects.
+    if (prevClients === 0 || !env.ENABLE_SIMULATOR) {
+      void publishMatchEvent('__wake__', JSON.stringify({ type: 'wake', at: Date.now() }));
+    }
 
     ws.on('pong', () => {
       entry.isAlive = true;

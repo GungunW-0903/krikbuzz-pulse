@@ -6,6 +6,7 @@ import { hasActiveClusterWsClients } from '../lib/redis.js';
 import { telemetry } from '../lib/telemetry.js';
 import { pruneOldBalls } from '../services/matchService.js';
 import { broadcastMatchEvent } from '../realtime/wsHub.js';
+import { isSimulatorActive } from '../simulator/matchSimulator.js';
 import type { BallEvent } from '../domain/types.js';
 import { callGemini } from './gemini.js';
 
@@ -45,6 +46,7 @@ export function buildFallbackCommentary(ball: Pick<
 
 let workerTimer: NodeJS.Timeout | null = null;
 let workerRunning = false;
+let outboxDirty = true; // Drains any pending jobs left over from before restart, then idles.
 let nextCleanupAt = 0;
 
 async function pruneCompletedJobs() {
@@ -165,7 +167,10 @@ export async function processCommentaryOutboxBatch(limit = 5): Promise<number> {
       take: limit,
     });
 
-    if (jobs.length === 0) return 0;
+    if (jobs.length === 0) {
+      outboxDirty = false;
+      return 0;
+    }
 
     let processed = 0;
     for (const job of jobs) {
@@ -238,8 +243,11 @@ function runBatch(limit: number): void {
 export function startCommentaryWorker(intervalMs = 600): void {
   if (workerTimer) return;
   workerTimer = setInterval(() => {
+    const active = outboxDirty || isSimulatorActive();
+    // Skip DB polling completely when idle so free-tier Postgres can auto-suspend at 0 CU.
+    if (!active) return;
     if (Date.now() >= nextCleanupAt) {
-      nextCleanupAt = Date.now() + 10 * 60_000;
+      nextCleanupAt = Date.now() + 30 * 60_000;
       void pruneCompletedJobs().catch(error => logWarn('commentary-outbox', 'Cleanup will retry', { error: String(error) }));
     }
     runBatch(5);
@@ -255,6 +263,7 @@ export function stopCommentaryWorker(): void {
 }
 
 export function nudgeCommentaryWorker(): void {
+  outboxDirty = true;
   setImmediate(() => {
     runBatch(3);
   });
